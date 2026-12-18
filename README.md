@@ -195,12 +195,14 @@ The engines, exhaust lines and cars are data, not code:
   which exhaust line.
 
 Every field is described in [docs/DATA_FORMAT.md](docs/DATA_FORMAT.md), and where each engine's numbers come from is
-in [docs/ENGINES.md](docs/ENGINES.md). Render the car with `RenewedEngineTest` before trying it in game.
+in [docs/ENGINES.md](docs/ENGINES.md). [docs/AI_ENGINE_GUIDE.md](docs/AI_ENGINE_GUIDE.md) walks through making one,
+with typical values and the offline checks; point an AI agent at it. Render the car with `RenewedEngineTest` before trying it in game.
 
 ### Documentation
 
 - [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md): the synth, the gearbox, the render, the game hooks and addresses
 - [docs/DATA_FORMAT.md](docs/DATA_FORMAT.md): the JSON files, field by field
+- [docs/AI_ENGINE_GUIDE.md](docs/AI_ENGINE_GUIDE.md): how to make an engine, step by step (written for AI agents, useful to anyone)
 - [docs/ENGINES.md](docs/ENGINES.md): the engines and the basis of their numbers
 - [docs/EXHAUSTS.md](docs/EXHAUSTS.md): the exhaust lines and the tuning parts that select them
 - [docs/VEHICLES.md](docs/VEHICLES.md): every vehicle of the game, its engine and its state

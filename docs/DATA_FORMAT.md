@@ -1,5 +1,8 @@
 # Data format
 
+To make a new engine step by step, with typical values and the checks to run, see
+[AI_ENGINE_GUIDE.md](AI_ENGINE_GUIDE.md).
+
 The plugin reads three JSON files from `scripts\RenewedEngine\` (`data/` in the source tree). Keys that start with `_`
 are comments. At start-up, the plugin builds **one synth profile per (car, exhaust line)**:
 
