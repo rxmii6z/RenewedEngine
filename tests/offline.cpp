@@ -126,8 +126,8 @@ int main(int argc, char** argv) {
   re::ApplyTransmission(gs, cat.boxes[size_t(prof)], *sp);
   printf("gearbox: %s, shifts %.2f / %.2f s, slip %.2f, stall %.0f rpm\n",
          re::BoxName(gs.kind), gs.upTime, gs.downTime, gs.slip, gs.stall);
-  printf("  style: up-shifts at %.0f-%.0f rpm, lock-up from gear %d, blip %d, %.0f rpm/s with the clutch in\n",
-         gs.upLight * gs.redline, gs.upFull * gs.redline, gs.lockupGear, int(gs.blip), gs.revDrop);
+  printf("  style: up-shifts at %.0f-%.0f rpm, lock-up from gear %d, blip %d, %.0f rpm/s free at 4000 rpm (%.2f L, %.3f kg m2, hang %.1f)\n",
+         gs.upLight * gs.redline, gs.upFull * gs.redline, gs.lockupGear, int(gs.blip), gs.revDrop, gs.displacement, gs.inertia, gs.hang);
   gs.finalDrive = sp->finalDrive;
   for (const auto& p : sp->torqueCurve) gs.torque.push_back({p[0], p[1]});
   gs.turbo = sp->turbo;
@@ -173,7 +173,14 @@ int main(int argc, char** argv) {
     if (tbLog) fprintf(tbLog, "t,rpm,throttle,shaft,shaft2,boostBar,gate,surgeFlow,egt,map,bov,tT,tC,tF\n");
   }
   double tbNext = 0;
+  const bool telLog = getenv("RE_TELLOG") != nullptr;
+  // RE_AIR=<air C>,<relative humidity 0..1>,<rain 0..1>,<head wind m/s>: the weather (default 20 C, 0.5, 0, 0)
+  double airC = 20, airRh = 0.5, airRain = 0, airWind = 0;
+  if (const char* a = getenv("RE_AIR")) sscanf_s(a, "%lf,%lf,%lf,%lf", &airC, &airRh, &airRain, &airWind);
+  double telNext = 0;
   synth.testMute = popRun && getenv("RE_POPONLY") != nullptr;     // only the pops
+  synth.testTurboOnly = getenv("RE_TURBOONLY") != nullptr;          // only the turbo
+  if (getenv("RE_WARM")) synth.setWarm(atof(getenv("RE_WARM")));  // RE_WARM=0: a cold start (air temperature), 1: hot
   // what is heard (RE_VIEW): ext = the chase camera 6 m behind, 1.6 m up (default), in = the in-car mix,
   // old = the synth's own mono mix as before the web render
   char viewBuf[16] = "ext";
@@ -198,7 +205,7 @@ int main(int argc, char** argv) {
 
   // scenario (s): idle 1, full throttle to 22, lift 3, half throttle 4, full again (kickdown) 4, brake to 0
   const double tickDt = 1.0 / 30;  // Renewed120: 30 Hz logic
-  const double total = popRun ? 11 : idleRun ? 10 : liftRun ? 13 : limitRun ? 7 : 48;
+  const double total = popRun ? 11 : idleRun ? 10 : liftRun ? 13 : limitRun ? 9 : 48;
   const int blk = 120;
   std::vector<float> wav;
   wav.reserve(size_t(total * sr));
@@ -305,7 +312,8 @@ int main(int argc, char** argv) {
     if (!cInit) { C = P; cInit = true; }
     C.rpm += (P.rpm - C.rpm) * kP; C.throttle += (P.throttle - C.throttle) * kP; C.load += (P.load - C.load) * kP;
     C.outRev += (P.outRev - C.outRev) * kP; C.gload += (P.gload - C.gload) * kP;
-    C.gear = P.gear; C.limiter = P.limiter; C.speed = P.speed; C.turbo = P.turbo; C.ambient = 20;
+    C.gear = P.gear; C.limiter = P.limiter; C.speed = P.speed; C.turbo = P.turbo; C.ambient = airC;
+    C.humidity = airRh; C.rain = airRain; C.airSpeed = std::fabs(C.speed + airWind);  // RE_AIR: the wind head-on
     float buf[blk * 2];
     QueryPerformanceCounter(&q0);
     if (view == "old") {
@@ -324,6 +332,18 @@ int main(int argc, char** argv) {
       wav.push_back(x);
     }
     t += double(blk) / sr;
+    if (telLog && t >= telNext) {  // RE_TELLOG: the telemetry panel's values every 0.5 s
+      telNext = t + (atof(getenv("RE_TELLOG")) > 0 && atof(getenv("RE_TELLOG")) < 1 ? atof(getenv("RE_TELLOG")) : 0.5);
+      const auto e = synth.telemetry();
+      printf("tel %5.1f s  %5.0f rpm thr %3.0f%% load %+4.0f%% map %.2f | lim %d cut %d %.2f ret %.2f flat %d lam %.2f mis %d pops %d "
+             "unb %.2f fl %d hot %.0f cat %.0f probe %.0f man %.0f housing %.0f | iat %.0f cool %.0f oil %.0f fan %.2f egt %.0f mid %.0f wall %.0f tip %.0f | "
+             "tb %d %.0f rpm %.0f%% boost %+.2f/%.2f gate %.2f bov %.2f surge %.2f tin %.0f\n",
+             t, e.rpm, e.throttle * 100, e.load * 100, e.manifoldBar, int(e.limiter), int(e.fuelCut), e.cutShare, e.retard,
+             int(e.flatShift), e.lambda, e.misfires, e.pops, e.unburnt, int(e.flame), e.hottestC, e.th.catWallK - 273.15, e.th.probeK - 273.15, e.th.manWallK - 273.15, e.th.turbWallK - 273.15, e.th.iatC,
+             e.th.coolantC, e.th.oilC, e.th.fan, e.th.egtK - 273.15, e.th.midK - 273.15, e.th.wallMidK - 273.15,
+             e.th.tailK - 273.15, e.turbos, e.shaftRpm[0], e.shaftShare * 100, e.boostBar, e.boostTarget, e.gate, e.bov,
+             e.surge, e.turbineC);
+    }
     if (tbLog && t >= tbNext) {
       const grw::Turbo* tb = synth.turboModel();
       fprintf(tbLog, "%.3f,%.0f,%.2f,%.3f,%.3f,%.3f,%.2f,%.2f,%.0f,%.2f,%.2f,%.4f,%.4f,%.4f\n", t, C.rpm, C.throttle, tb->shaft(), tb->shaft2(), tb->boostBar(), tb->gate(), tb->surgeFlow(), tb->egt(), tb->mapIn(), tb->bovOpen(), tb->dbgT, tb->dbgC, tb->dbgF);
@@ -348,7 +368,7 @@ int main(int argc, char** argv) {
       if (af) fprintf(af, "%.4f,%.3f,%d,%.4f\n", e.t, e.amp, e.zone, e.energy);
     }
     if (af) fclose(af);
-    printf("pops: %d small (< 0.1), %d medium, %d big (> 0.3)\n", n[0], n[1], n[2]);
+    printf("pops: %d small (< 0.1), %d medium, %d big (> 0.3); flames out of the tip: %d\n", n[0], n[1], n[2], synth.flames());
   }
   WriteWav(std::string(argv[3]) + "\\" + fileId + "_" + tag + "_" + view + ".wav", wav, sr, 2);
   printf("top %.1f km/h, %.1f s on the limiter in top gear; 0-100 km/h %.2f s; synth cost %.2f %% of a core (32-bit); peak %.2f, rms %.3f, %s\n", vMaxSeen * 180, limTopT, t100,

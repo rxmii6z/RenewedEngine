@@ -152,6 +152,19 @@ double Gearbox::wheelRpm(int g, double v) const {
 //    idle (the converter drags it: creep); at full throttle it climbs to the stall speed, then the wheels catch up and
 //    the slip shrinks to a few percent. The lock-up clutch (later automatics, top gears, light throttle) removes it.
 //  - Driver / dual clutch: a clutch that slips up to the launch rpm at a start, then locks.
+// rpm/s the free engine loses: friction (a modern engine's: 0.6 bar plus a rise with speed) and, throttle shut, the
+// pumping against the manifold's vacuum, over the flywheel; near idle the idle control catches it (a soft landing)
+double Gearbox::freeFall(double rpm, double thr) const {
+  const double n = rpm / 1000;
+  const double fmep = s_.diesel ? 0.9 + 0.15 * n + 0.04 * n * n : 0.6 + 0.12 * n + 0.03 * n * n;  // bar
+  const double pump = (s_.diesel ? 0.15 : 0.85) * (1 - std::min(1.0, thr * 3));          // bar
+  const double small = 1 + 0.04 / std::max(0.03, s_.displacement / std::max(1, s_.cylinders));
+  const double torque = (fmep * small + pump) * 1e5 * s_.displacement * 1e-3 / ((s_.twoStroke ? 2 : 4) * kPi);  // Nm
+  const double alpha = torque / std::max(0.005, s_.inertia) * 60 / (2 * kPi) * s_.hang;  // rpm/s
+  const double land = clampd((rpm - s_.idle) / 700, 0.08, 1);
+  return alpha * land;
+}
+
 double Gearbox::coupled(int g, double v, double gas) const {
   const double rw = wheelRpm(g, v);
   if (s_.kind == BoxKind::Converter) {
@@ -196,6 +209,9 @@ void Gearbox::chooseGear(const GearboxIn& in, double gasF) {
   // up-shift: early at light throttle (a calm driver, a converter automatic short-shifts), late at full throttle
   const double upLight = std::max(s_.idle + (conv ? 800 : 700), s_.upLight * s_.redline);
   const double upFull = std::max(upLight, s_.upFull * s_.redline);
+  // a converter's slip puts the engine above the wheels: with a high shift point the engine met the limiter first and
+  // sat on it (the monster trucks in first gear), so the engine's own revs also call the shift
+  const bool atLimit = gasF > 0.5 && coupled(gear_, v, gasF) > s_.limiter - 150;
   const double upRpm = upLight + (upFull - upLight) * std::pow(demand_, 1.3);
   // down-shift: coasting, at a low rpm; braking, earlier (a sporty driver blips down through the gears)
   const double brakeDown = s_.blip ? 0.3 * s_.redline : 0.18 * s_.redline;
@@ -204,7 +220,7 @@ void Gearbox::chooseGear(const GearboxIn& in, double gasF) {
   const double downRpm = downLight + (downFull - downLight) * demand_ * demand_;
   // no up-shift without gas (no hunting), so the lower gear may go up to 60 % of the redline
   const double lowerMax = gasF < 0.05 ? 0.6 * s_.redline : upRpm - 300;
-  if (gear_ < n && rw > upRpm && (gasF > 0.05 || rw > s_.redline)) {
+  if (gear_ < n && ((rw > upRpm && (gasF > 0.05 || rw > s_.redline)) || atLimit)) {
     startShift(gear_ + 1, s_.upTime);
   } else if (gear_ > 1 && rw < downRpm && wheelRpm(gear_ - 1, v) < lowerMax) {
     startShift(gear_ - 1, s_.downTime);
@@ -271,11 +287,11 @@ const GearboxOut& Gearbox::step(const GearboxIn& in) {
   if (revFree) {
     // stopped with the handbrake (or the brake) and the gas: in neutral, the engine revs freely to the limiter
     tgt = s_.idle + (s_.limiter + 60 - s_.idle) * gasAbs;
-    upRate = 11000, downRate = 5000;
+    upRate = 11000, downRate = freeFall(rpm_, gasAbs);
     free = true;
   } else if (!in.onGround && gear_ != 0) {
     tgt = gasAbs > 0.05 ? s_.idle + (s_.limiter - s_.idle) * gasAbs : s_.idle;  // wheels spin freely in the air
-    upRate = 6000, downRate = 3500;
+    upRate = 6000, downRate = freeFall(rpm_, gasAbs) * 1.3;  // the wheels' own inertia drags a little
     free = true;
   } else if (!shifting_) {
     tgt = coupled(gear_, v, gasAbs);
@@ -298,11 +314,11 @@ const GearboxOut& Gearbox::step(const GearboxIn& in) {
         tgt = wheelRpm(gear_, v) * 1.03;
         thr = 0.45 + 0.3 * gasAbs;
         upRate = 12000;
-        downRate = s_.revDrop;
+        downRate = freeFall(rpm_, 0);
       } else {
         tgt = s_.idle;
         upRate = 0;
-        downRate = s_.revDrop;
+        downRate = freeFall(rpm_, 0);
       }
     } else {
       tgt = coupled(gear_, v, gasAbs);
@@ -323,6 +339,10 @@ const GearboxOut& Gearbox::step(const GearboxIn& in) {
     }
   }
   if (freeHold_ > 0 && !free) downRate = std::min(downRate, 7000.0);  // let go of the handbrake: the clutch bites
+  // a lift with the clutch or the converter slipping (above the wheels' revs): the engine slows by itself, the
+  // converter's fluid pulls it down a little faster
+  if (!free && tgt < rpm_ && tgt > wheelRpm(shifting_ ? from_ : gear_, v) * 1.02 + 30)
+    downRate = std::min(downRate, freeFall(rpm_, thr) * (s_.kind == BoxKind::Converter ? 1.8 : 1.0));
   freeHold_ = free ? 0.6 : std::max(0.0, freeHold_ - dt);
   rpm_ += clampd(tgt - rpm_, -downRate * dt, upRate * dt);
   rpm_ = clampd(rpm_, s_.idle * 0.9, s_.limiter + 20);

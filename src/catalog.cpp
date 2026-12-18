@@ -68,15 +68,26 @@ void ApplyExhaust(Value& p, const Value& ex) {
   } else {
     Value& line = Child(ac, "line");
     if (!line.isArray()) line.type = Value::Type::Array;
-    // dropped parts become a plain pipe of the same length (diameter of the pipe before them)
+    // dropped parts become a plain pipe of the same length (diameter of the pipe before them, else of the one after).
+    // "premuffler": every muffler but the last one (a tuning line keeps only its final silencer)
     for (const Value& k : ex["drop"].arr) {
+      const std::string want = k.string();
+      int lastMuffler = -1;
+      for (size_t i = 0; i < line.arr.size(); i++)
+        if (line.arr[i]["k"].string() == "muffler") lastMuffler = int(i);
       double lastD = 0;
-      for (Value& e : line.arr) {
+      for (size_t i = 0; i < line.arr.size(); i++) {
+        Value& e = line.arr[i];
         const std::string kind = e["k"].string();
+        const bool hit = kind == want || (want == "premuffler" && kind == "muffler" && int(i) != lastMuffler);
         if (kind == "pipe") lastD = e["d"].number();
-        else if (kind == k.string()) {
+        else if (hit) {
+          double d = lastD;
+          for (size_t j = i + 1; d <= 0 && j < line.arr.size(); j++)
+            if (line.arr[j]["k"].string() == "pipe") d = line.arr[j]["d"].number();
           Child(e, "k") = Str("pipe");
-          if (lastD > 0) Child(e, "d") = Num(lastD);
+          if (d > 0) Child(e, "d") = Num(d);
+          Erase(e, "type");
         }
       }
     }
@@ -271,8 +282,32 @@ void ApplyTransmission(GearboxSpec& gs, const Transmission& t, const grw::CarSpe
   gs.upFull = t.upFull > 0 ? t.upFull : kUpFull[si];
   gs.lockupGear = k == BoxKind::Converter ? std::max(0, t.lockup) : 0;
   gs.blip = t.blip >= 0 ? t.blip == 1 : (k != BoxKind::Converter && si == 2);
-  // with the clutch in, the engine slows by its own inertia: a light engine drops fast, a truck's slowly
-  gs.revDrop = std::clamp(700.0 / std::max(0.05, sp.engineInertia), 500.0, 6000.0);
+  // on its own, the engine slows by its friction and pumping against its flywheel (Gearbox::freeFall): its size
+  // from the bore and stroke (else its torque), the converter's impeller adds to the flywheel
+  const grw::json::Value& A = sp.raw["acoustics"];
+  const double bore = A["bore"].number(0), stroke = A["stroke"].number(0);
+  double tmax = 0;
+  for (const auto& p : sp.torqueCurve) tmax = std::max(tmax, p[1]);
+  const bool rotary = sp.engineType == grw::EngineType::Rotary;
+  gs.displacement = bore > 0 && stroke > 0 ? 3.14159265 / 4 * bore * bore * stroke * sp.cylinders * 1e-6
+                    : std::max(0.05, tmax / (sp.turbo ? 140.0 : 95.0)) * (rotary ? 0.7 : 1);  // a rotary rubs less
+  gs.diesel = sp.engineType == grw::EngineType::Diesel;
+  gs.twoStroke = sp.engineType == grw::EngineType::TwoStroke;
+  gs.cylinders = sp.cylinders;
+  // a car's flywheel grows with its engine (a street flywheel: 0.05 + 0.045 kg m2 per litre, a race one ~60 %, a
+  // diesel's twice); a bike's (light inertia in the sheet) is its own
+  const std::string lt = sp.raw["limiterType"].string();
+  const double typical = gs.diesel ? 0.1 * gs.displacement + 0.05 : (lt == "race" ? 0.6 : 1.0) * (0.05 + 0.045 * gs.displacement);
+  const double fly = sp.engineInertia >= 0.08 ? std::max(sp.engineInertia, typical) : std::max(0.005, sp.engineInertia);
+  gs.inertia = fly * (k == BoxKind::Converter ? 1.25 : 1) + (k == BoxKind::Converter ? 0.008 * gs.displacement : 0);
+  // the fuel system: a race engine falls freely, an old carburettor's throttle shuts at once, a modern ECU's
+  // dashpot (and its idle air) holds the revs up and lets them down slowly
+  gs.hang = lt == "race" ? 1.0 : lt == "hard" ? 0.8 : lt == "soft" ? 0.5 : lt == "governor" ? 0.6 : 0.6;
+  {
+    Gearbox g;
+    g.setSpec(gs);
+    gs.revDrop = g.freeFallAt(4000);
+  }
 }
 
 }  // namespace re

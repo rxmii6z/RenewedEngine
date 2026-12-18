@@ -11,6 +11,7 @@
 #include <memory>
 #include <mutex>
 #include <set>
+#include <atomic>
 
 #include "grw/car_spec.h"
 #include "grw/engine_synth.h"
@@ -77,8 +78,30 @@ struct Voice {
   double fade = 0;
   int lastShift = -1;
   std::unique_ptr<CarRender> mix;
+  // flames: counted by the audio thread from its synth, taken by the game thread in AudioPush
+  const grw::EngineSynth* flameEng = nullptr;
+  int flameLast = 0;
+  double flameELast = 0;
+  std::atomic<uint32_t> flames{0}, flameMilli{0};
 };
 Voice V[kVoices];
+
+// ---- telemetry: the audio thread writes a snapshot, the game thread reads it without waiting (a sequence lock)
+std::atomic<uint32_t> g_telSeq{0};
+EngineTelemetry g_tel;
+double g_telLast = -1;
+void PublishTelemetry(const grw::EngineSynth& e, int profile, double now) {
+  if (now - g_telLast < 0.02) return;
+  g_telLast = now;
+  const uint32_t s = g_telSeq.load(std::memory_order_relaxed);
+  g_telSeq.store(s + 1, std::memory_order_relaxed);
+  std::atomic_thread_fence(std::memory_order_release);
+  g_tel.time = now;
+  g_tel.profile = profile;
+  g_tel.e = e.telemetry();
+  std::atomic_thread_fence(std::memory_order_release);
+  g_telSeq.store(s + 2, std::memory_order_release);
+}
 float g_scratch[kBlock * kChannels];
 int g_sounding = 0;
 
@@ -235,7 +258,10 @@ bool RenderVoice(Voice& R, float* out, int n, bool silent, std::map<int, int>& w
   T.limiter = b.limiter;
   T.turbo = b.turbo >= 0 ? Lerp(a.turbo >= 0 ? a.turbo : b.turbo, b.turbo, t) : -1;  // our turbine: the push and the sound agree
   T.speed = std::fabs(Lerp(a.speed, b.speed, t));
-  T.ambient = 20;
+  T.ambient = b.ambientC;
+  T.humidity = b.humidity;
+  T.rain = b.rain;
+  T.airSpeed = b.airSpeed >= 0 ? Lerp(a.airSpeed >= 0 ? a.airSpeed : b.airSpeed, b.airSpeed, t) : -1;
   grw::EngineParams& C = R.par;
   if (!R.curInit) {
     C = T;
@@ -254,6 +280,9 @@ bool RenderVoice(Voice& R, float* out, int n, bool silent, std::map<int, int>& w
   C.turbo = T.turbo;
   C.speed = T.speed;
   C.ambient = T.ambient;
+  C.humidity = T.humidity;
+  C.rain = T.rain;
+  C.airSpeed = T.airSpeed;
 
   // a gear change, as the demo plays it: the synchro (a manual), the ignition cut and the dog teeth (sport automatic,
   // the demo's sequential box), a soft clunk (torque converter)
@@ -274,6 +303,17 @@ bool RenderVoice(Voice& R, float* out, int n, bool silent, std::map<int, int>& w
 
   const double vol = g_volume * (g_hooks.volume ? g_hooks.volume() : 1.0) * R.fade * b.gain;
   R.mix->render(*eng, C, Lerp(a.pose, b.pose, t), vol, g_scratch, n);
+  if (b.telemetry) PublishTelemetry(*eng, R.profile, now);
+  if (R.flameEng != eng) {
+    R.flameEng = eng;
+    R.flameLast = eng->flames();
+    R.flameELast = eng->flameEnergy();
+  } else if (eng->flames() != R.flameLast) {
+    R.flames.fetch_add(uint32_t(eng->flames() - R.flameLast));
+    R.flameMilli.fetch_add(uint32_t(std::max(0.0, eng->flameEnergy() - R.flameELast) * 1000));
+    R.flameLast = eng->flames();
+    R.flameELast = eng->flameEnergy();
+  }
   for (int i = 0; i < n * kChannels; i++) out[i] += g_scratch[i];
   return true;
 }
@@ -401,16 +441,18 @@ bool AudioStart(const std::vector<grw::CarSpec>* profiles, const AudioHooks& hoo
   return true;
 }
 
-void AudioPush(const EngineFrame& f) {
+int AudioPush(const EngineFrame& f, double* flameEnergy) {
   std::lock_guard<std::mutex> lk(g_m);
   Voice* v = nullptr;
   for (Voice& x : V) if (x.used && x.key == f.key) { v = &x; break; }
   if (!v) {
-    if (!f.active) return;
+    if (!f.active) return 0;
     for (Voice& x : V) if (!x.used) { v = &x; break; }
-    if (!v) return;  // every voice taken: this car keeps the game's sound
+    if (!v) return 0;  // every voice taken: this car keeps the game's sound
     v->used = true;
     v->key = f.key;
+    v->flames.store(0);
+    v->flameMilli.store(0);
     v->have = false;
     v->interval = 1.0 / 30;
   }
@@ -423,10 +465,27 @@ void AudioPush(const EngineFrame& f) {
   v->prev = v->have ? v->cur : c;
   v->cur = c;
   v->have = true;
+  if (flameEnergy) *flameEnergy = v->flameMilli.exchange(0) / 1000.0;
+  return int(v->flames.exchange(0));
 }
 
 int AudioVoices() { return g_sounding; }
 double AudioNow() { return g_qpcFreq > 0 ? Now() : 0; }
 double AudioCpu() { return g_cpu; }
+
+bool AudioTelemetry(EngineTelemetry& out) {
+  for (int i = 0; i < 4; i++) {
+    const uint32_t s1 = g_telSeq.load(std::memory_order_acquire);
+    if (s1 & 1) continue;
+    EngineTelemetry c = g_tel;
+    std::atomic_thread_fence(std::memory_order_acquire);
+    if (g_telSeq.load(std::memory_order_relaxed) == s1) {
+      if (s1 == 0) return false;
+      out = c;
+      return true;
+    }
+  }
+  return false;
+}
 
 }  // namespace re

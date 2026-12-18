@@ -920,7 +920,7 @@
 
   "rotary-turbo": {
     "name": "1.3 twin-rotor rotary, sequential twin turbo",
-    "basis": "Estimated from the ZR-350 (1400 kg, acceleration 28, top speed 200 in the file). Shape of a 90s twin-rotor rotary with sequential turbos: a choppy, rattly idle, a smooth buzz that climbs to 8000 rpm, the second turbo coming in above 4500 rpm.",
+    "basis": "Estimated from the ZR-350 (1400 kg, acceleration 28, top speed 200 in the file). Shape of a 90s twin-rotor rotary with sequential turbos: a choppy, rattly idle, a smooth buzz that climbs to 8000 rpm, the second turbo coming in above 4500 rpm. Its ECU keeps fuel on most overrun cycles (the apex seals), and a third of those faces misfire: the rotary crackles on a lift.",
     "engineType": "rotary",
     "cylinders": 2,
     "turbo": true,
@@ -956,7 +956,7 @@
       }
     },
     "soundTone": {"bright": 1.1, "rasp": 0.25, "roar": 0.32, "pulse": 0.0009, "noise": 0.3, "gain": 1.0},
-    "afterfire": {"fuel": "mpi", "overrunFuel": 0.1, "cutDelay": 0.2, "limiter": "fuel", "shiftCut": "fuel"},
+    "afterfire": {"fuel": "mpi", "overrunFuel": 0.6, "cutDelay": 0.2, "limiter": "fuel", "shiftCut": "fuel"},
     "transmission": {"type": "driver", "style": "sporty"},
     "stockExhaust": "rotary-stock"
   },
@@ -1878,6 +1878,63 @@
     "afterfire": {"fuel": "carb", "cutDelay": 0, "limiter": "ignition", "shiftCut": "fuel"},
     "transmission": {"type": "driver", "style": "sporty"},
     "stockExhaust": "dirt-single"
+  },
+
+  "v8-monster": {
+    "name": "9.0 supercharged methanol big-block V8, monster truck",
+    "basis": "The three monster trucks (monster, monstera, monsterb: 5000 kg, four-wheel drive, acceleration 45, top speed 110, 5 gears in the file). Shape of a monster truck's engine: a 9 L big-block (115.6 x 107.9 mm) on methanol, a big 14-71 Roots blower under a bug-catcher scoop, constant-flow mechanical injection that keeps a little fuel going on the overrun, a long race cam and a lumpy 1300 rpm idle, eight open zoomies pointing up out of the body, a two-speed automatic and an ignition-cut rev limiter that sends raw fuel into the pipes.",
+    "cylinders": 8,
+    "idleRpm": 1300,
+    "redlineRpm": 6800,
+    "limiterRpm": 7000,
+    "limiterType": "race",
+    "torqueCurve": [[0, 900], [1000, 1100], [2000, 1400], [3000, 1600], [3500, 1680], [4000, 1750], [4500, 1790],
+                    [5000, 1800], [5500, 1770], [6000, 1710], [6500, 1630], [7000, 1520], [7500, 1360]],
+    "engineInertia": 0.3,
+    "gears": [-1.8, 0, 1.82, 1.0],
+    "finalDrive": 4.1,
+    "shiftTime": 0.35,
+    "launchRpm": 3600,
+    "wheelRadius": 0.8,
+    "drive": "awd",
+    "gearbox": {"shafts": 2, "fd": [10, 41]},
+    "exhaustBanks": [0, 1, 1, 0, 1, 0, 0, 1],
+    "popiness": 1.0,
+    "acoustics": {
+      "bore": 115.6,
+      "stroke": 107.9,
+      "firing": [1, 8, 4, 3, 6, 5, 7, 2],
+      "exCam": 308,
+      "inCam": 304,
+      "manifold": {
+        "layout": "zoomies",
+        "primary": [0.62, 57],
+        "primaryLens": [0.6, 0.64, 0.66, 0.61, 0.65, 0.6, 0.63, 0.67]
+      },
+      "intake": {
+        "runner": [0.16, 60],
+        "throttle": "single",
+        "tb": 110,
+        "plenum": [0.12, 170],
+        "airbox": [0.1, 360],
+        "snorkel": [0.08, 120]
+      },
+      "blower": {"ratio": 1.15, "lobes": 6, "gain": 1.6}
+    },
+    "soundTone": {
+      "bright": 1.0,
+      "rasp": 0.4,
+      "roar": 0.85,
+      "pulse": 0.0012,
+      "noise": 0.3,
+      "gain": 0.72,
+      "lope": 1.0,
+      "intake": 7,
+      "idleMap": 0.68
+    },
+    "afterfire": {"fuel": "race", "overrunFuel": 0.15, "lambdaOverrun": 1.05, "film": 0.4, "cutDelay": 0, "limiter": "ignition", "shiftCut": "fuel", "overlap": 0.65},
+    "transmission": {"type": "converter", "style": "sporty"},
+    "stockExhaust": "monster-zoomies"
   },
 
   "v8-hotrod-blown": {

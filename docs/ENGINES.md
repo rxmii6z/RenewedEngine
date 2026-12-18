@@ -35,7 +35,7 @@ Status: **done** = in `data/engines.json`, the cars use it; **planned** = the ca
 | `i4-compact` | inline-4 | 1.6 L economy, 6500 rpm, soft cams, small single pipe | 8, 142 | bravura, previon, cadrona, primo, rumpo | **done** |
 | `i4-sport` | inline-4 | 2.0 L high-revving, 4-2-1 headers, 8000 rpm, variable cam | 93, 8, 87 | blistac, club, flash, stratum | **done** |
 | `i4-turbo-sport` | inline-4, turbo | 2.0 L turbo, 7000 rpm, 4-1 manifold | 8 | uranus | **done** |
-| `rotary-turbo` | twin-rotor, twin turbo | 1.3 L rotary, 8000 rpm, the rotary's buzz and choppy idle | 8 | zr350 | **done** |
+| `rotary-turbo` | twin-rotor, twin turbo | 1.3 L rotary, 8000 rpm, the rotary's buzz and choppy idle, crackles on a lift | 8 | zr350 | **done** |
 | `i6-turbo-sport` | inline-6, twin turbo | 2.6-3.0 L, 3-1 x2 manifold, 7500 rpm | 8, 93 | elegy, jester | **done** |
 | `v6-turbo-sport` | V6, twin turbo | 3.0 L, 7000 rpm | 8, 38 | euros, alpha | **done** |
 | `i6-classic` | inline-6 | 4.0 L long-stroke, 4500 rpm, single pipe | 26, 95 | cabbie, manana, peren | **done** |
@@ -44,7 +44,8 @@ Status: **done** = in `data/engines.json`, the cars use it; **planned** = the ca
 | `v8-sedan` | V8 | 4.6 L overhead-cam cross-plane, injection, 5800 rpm, cat + dual exhaust | 87 | copcarla, copcarsf, copcarvg, premier, taxi | **done** |
 | `v8-classic` | V8 | 6.6 L big-block, soft cam, carburettor, log manifolds, 4600 rpm, single exhaust | 17, 35, 93, 95, 87 | glendale, glenshit, oceanic, tornado, hermes, remingtn, broadway, esperant, majestic, tahoma, greenwoo, regina, romero, virgo, washing, elegant, stretch | **done** |
 | `v8-muscle` | V8 | 7.0 L big-block, long cam (lumpy idle), four-barrel, headers, 6200 rpm, dual exhaust | 46, 76, 95 | voodoo, stallion, sabre, buccanee, blade, clover, savanna, tampa, hustler, slamvan | **done** |
-| `v8-blown` | V8, supercharger | big-block with blower whine, open headers | 71, 76 | bloodra, monster, monstera, monsterb | **done** |
+| `v8-blown` | V8, supercharger | big-block with blower whine, open headers | 71, 76 | bloodra | **done** |
+| `v8-monster` | V8, supercharger, methanol | 9.0 L blown big-block, eight zoomies, ignition-cut limiter | 71 | monster, monstera, monsterb | **to check in game** |
 | `v8-hotrod-blown` | V8, supercharger | blown Hemi, eight zoomie pipes | 71 | hotknife | **done** |
 | `v8-sport` | V8 | 5.0-6.0 L modern, 6800 rpm | 38, 101, 93 | buffalo, phoenix, feltzer | **done** |
 | `v8-race` | V8 | oval-racing V8, open pipes, 8000 rpm | 38, 101 | hotring, hotrina, hotrinb | **done** |
@@ -210,7 +211,8 @@ that locks up in top.
 | `v6-turbo-sport` | 3.0 L twin-turbo 60° V6, 7000 rpm | 5-speed manual | Euros: AWD, sporty; Alpha: one big tip, less boost, a calmer driver |
 | `v8-sport` | 5.7 L injected small-block, tubular manifolds, X-pipe, 6600 rpm | 5-speed manual | Buffalo: sporty; Phoenix: 70s, the muscle line, a bigger cam; Feltzer: a quiet roadster on a 4-speed automatic with lock-up |
 | `v8-truck` | 5.7 L truck small-block, log manifolds, heavy flywheel, 5000 rpm, long single pipe | 4-speed automatic with lock-up | Sandking: desert racer, freer line, a manual driven hard; FBI Rancher: sporty shifts; Yosemite, Burrito: older 3-speed; Huntley: twin tips |
-| `v8-blown` | 7.0 L big-block with a Roots blower (whine), big cam, open headers | 4-speed manual, sporty | Bloodring Banger: a beaten muffler line; monster trucks: a 2-speed automatic, huge wheels |
+| `v8-blown` | 7.0 L big-block with a Roots blower (whine), big cam, open headers | 4-speed manual, sporty | Bloodring Banger: a beaten muffler line |
+| `v8-monster` | 9.0 L methanol big-block (115.6 x 107.9 mm), 14-71 blower under a bug-catcher scoop, constant-flow mechanical injection (a little fuel on the overrun), long cam (308° / 304°), 1300 rpm idle, 7000 rpm ignition-cut limiter; eight zoomies (0.6-0.67 m, 57 mm) pointing up | 2-speed automatic, sporty | Monster: the base; Monster A: longer pipes, more roar; Monster B: shorter, raspier. 5000 kg, 4WD, acceleration 45, top speed 110 in the file |
 | `v8-hotrod-blown` | 6.4 L early Hemi (101.6 x 98.4 mm), 6-71 blower, two four-barrels, long cam (292° / 288°), 1000 rpm idle, 6800 rpm limiter; eight zoomies (0.52-0.61 m, 51 mm), four a side behind the front wheels, no collector, no muffler | 4-speed manual, sporty | the Hotknife alone: its pipes are heard from its sides (`exhaustAt`) |
 | `v8-race` | 5.9 L oval-track small-block, equal-length headers, side pipes with no muffler, 8500 rpm | 4-speed manual, sporty | the three Hotring racers differ by their pipes; one revs to 8800 |
 | `v12-luxury` | 6.0 L two-cam V12, soft timing, two cats and big mufflers per bank, 6000 rpm | 4-speed automatic with lock-up | Stafford: calm; Windsor: a freer line, 6400 rpm |

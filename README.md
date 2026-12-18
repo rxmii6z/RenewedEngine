@@ -17,7 +17,7 @@ handling, horns, radio, tyres and crashes are not touched.
 
 ### What you get
 
-- **158 vehicles with their own engine.** Every car and bike of the game uses one of 37 engines written for GTA's
+- **158 vehicles with their own engine.** Every car and bike of the game uses one of 38 engines written for GTA's
   cars: a 60s big-block V8, a 90s cop-car V8, a rally turbo flat-four, a rotary, a V12 supercar, a farm diesel, a
   two-stroke scooter, and more. Cars that share an engine still sound different, because each has its own exhaust
   line, its own idle and its own gearing. The list is in [docs/VEHICLES.md](docs/VEHICLES.md).
@@ -31,8 +31,13 @@ handling, horns, radio, tyres and crashes are not touched.
   The gears are always shifted for you, so you drive as in the game.
 - **A simulated turbo.** It spools up with the exhaust flow, and its whistle rises with the wheel's speed. When you
   lift, it flutters (*stu-tu-tu*) or the blow-off valve opens (*pshhh*), depending on the car.
-- **Pops and bangs.** Unburnt fuel on the overrun pops in the exhaust. A carburettor pops differently from a 90s
-  injection system or a race ECU.
+- **Pops, bangs and flames.** Unburnt fuel on the overrun pops in the exhaust. A carburettor pops differently from a
+  90s injection system or a race ECU. A bang out of an open pipe or a decat tuning exhaust spits a flame.
+- **A flywheel for each engine.** Free revs fall by each engine's own friction over its own flywheel: an old luxury
+  car's slowly, a race engine's fast.
+- **Heat and weather.** The engine warms up, and its sound with it. The game's weather, hour, rain and wind set the
+  air it breathes and how it cools.
+- **Telemetry.** An optional panel shows what the engine simulates: revs, boost, temperatures, gearbox, weather.
 - **Each car's own rev limiter.** An old car's breaker cut goes *ra-ta-ta*, an injected car's fuel cut goes *brrrap*,
   a sports car's ignition cut bangs, and a V12 just holds its revs. A diesel has no limiter: its governor tapers the
   fuel off.
@@ -68,6 +73,8 @@ its default.
 | `Volume` | `0.6` | engine volume; the game's SFX slider applies on top |
 | `MuteVanillaEngine` | `1` | mutes the game's own engine sound on the cars that have a synthesized engine |
 | `TunnelEcho` | `1` | in a tunnel or a covered car park, the engines echo off the walls |
+| `ExhaustFlames` | `1` | a flame out of the exhaust when it bangs at the tip or past the last muffler (open pipes, the decat tuning lines) |
+| `Telemetry` | `0` | `1` shows a panel of what the engine simulates while you drive: revs, manifold pressure, fuel and ignition cuts, lambda, misfires and pops, intake, water and oil temperatures, exhaust gas and wall temperatures, catalytic converter, turbo (shaft speed, boost, wastegate, relief valve, surge) and the gearbox. `TelemetryKey` hides or shows it (default `118` = F7), `TelemetryScale` sets its size |
 | `[Gearbox] VanillaDriving` | `1` | the cars drive exactly as in the game, and the gearbox only makes the sound; `0` lets the simulated engine push the car (its torque, its turbo, the cuts while shifting and on the limiter) |
 | `[Gearbox] LimiterAtTopSpeed` | `1` | how the gearing is fitted to each car's top speed |
 | `[Traffic] Enabled`, `Cars`, `Distance`, `Volume` | `1`, `4`, `50`, `1.0` | the traffic cars that get the synthesized sound: how many, within how many metres, and how loud |
@@ -183,6 +190,10 @@ Environment variables:
 - `RE_TUNNEL=<metres to the walls>` puts the car in a tunnel.
 - `RE_VANILLADRIVE=1` uses the game's thrust.
 - `RE_TBLOG=1` logs the turbo to a CSV.
+- `RE_TURBOONLY=1` renders the turbo alone.
+- `RE_TELLOG=1` prints the telemetry panel's values every 0.5 s (`RE_TELLOG=0.1`: every 0.1 s).
+- `RE_AIR=<air C>,<humidity 0..1>,<rain 0..1>,<head wind m/s>` sets the weather.
+- `RE_WARM=0` starts with a cold engine and a cold line (`1`: hot, the default).
 - `RE_AFLOG=1` logs the pops to a CSV.
 
 ### Adding or changing an engine
@@ -206,6 +217,7 @@ with typical values and the offline checks; point an AI agent at it. Render the 
 - [docs/ENGINES.md](docs/ENGINES.md): the engines and the basis of their numbers
 - [docs/EXHAUSTS.md](docs/EXHAUSTS.md): the exhaust lines and the tuning parts that select them
 - [docs/VEHICLES.md](docs/VEHICLES.md): every vehicle of the game, its engine and its state
+- [CHANGELOG.md](CHANGELOG.md): what changed in each release
 - [docs/ROADMAP.md](docs/ROADMAP.md): history, what is done and what is left
 
 ### Contributing

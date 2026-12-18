@@ -750,7 +750,7 @@ bool EngineSynth::afEvent(bool sparkOK, double thrT) {
   // cam overlap: with a closed throttle, burnt gas flows back and dilutes the next charge
   double ovl = afOverlapK;
   if (ovl < 0) {
-    if (rotary) ovl = 0.8;
+    if (rotary) ovl = 1.0;  // (each face's intake opens while the face ahead still exhausts)
     else {
       const double ec = G.exCam[0] + (G.exCam[1] - G.exCam[0]) * vt, ic = G.inCam[0] + (G.inCam[1] - G.inCam[0]) * vt;
       ovl = std::min(1.3, std::max(0.0, ((ec + ic) / 2 - 210) / 110));
@@ -762,23 +762,37 @@ bool EngineSynth::afEvent(bool sparkOK, double thrT) {
   if (burn) {
     // carburettor with a closed throttle: the idle circuit atomises poorly under strong vacuum, the more so at high revs
     const double atom = overrun ? afAtom * sstep(0.38, 0.22, map) * sstep(1500, 4500, rpm) : 0;
-    const double pm = 0.25 * sstep(0.18, 0.45, dil) + sstep(1.45, 2.1, lam) + 0.8 * sstep(0.75, 0.55, lam) + atom;
-    if (mrand() < pm) burn = false;  // misfire: the whole charge goes into the exhaust
+    double pm = 0.25 * sstep(0.18, 0.45, dil) + sstep(1.45, 2.1, lam) + 0.8 * sstep(0.75, 0.55, lam) + atom;
+    // a rotary on the overrun: a thin charge, diluted by the exhaust of the face ahead, in a long chamber the spark
+    // only lights at one end: about a third of the fuelled faces misfire, and their whole charge goes out hot
+    if (rotary && overrun) pm += 0.3 * sstep(0.6, 0.25, air);
+    if (mrand() < pm) { burn = false; telMisfires_++; }  // misfire: the whole charge goes into the exhaust
   }
+  telLam_ = lam;
   double uf, uo, Tin, late = 0;
   if (burn) {
     late = std::min(1.0, sstep(0.10, 0.36, dil) + (als ? 0.7 : 0));  // slow combustion, still burning when the exhaust opens
-    const double eta = std::max(0.25, 1 - 0.5 * late);
+    double eta = std::max(0.25, 1 - 0.5 * late);
+    if (rotary) {
+      // a rotary's chamber is long, thin and moving: the flame never reaches its trailing end, where the mixture
+      // is quenched on the cold housing (5 % of the charge at full load, ~13 % light), and the exhaust port opens
+      // while that end still burns: hot, burning gas and fresh mixture leave together
+      eta *= 1 - (0.05 + 0.08 * std::max(0.0, 1 - std::min(1.0, air)));
+      late = std::max(late, 0.3 + 0.2 * std::max(0.0, 1 - std::min(1.0, air)));
+    }
     const double b = eta * std::min(air, fuel);
     uf = fuel - b;
     uo = air - b;
-    Tin = 780 + 430 * std::min(1.0, b + 0.1) + 320 * late;
+    Tin = 780 + 430 * std::min(1.0, b + 0.1) + 320 * late + (rotary ? 60 : 0);
   } else {
     uf = fuel;
     uo = air;
     Tin = 470 + 90 * air;
   }
   if (als) uo += 0.35 * air + 0.15;  // bypass air blown into the manifold
+  // a rotary's oil pump meters oil into the chambers for the apex seals, fuel cut or not: it burns with the charge,
+  // and what does not leaves as unburnt hydrocarbons
+  if (rotary) uf += 0.006 * air;
   AfCell& c = cells[0];
   // combustion still burning when the exhaust opens: the flame goes out into the manifold
   if (burn && late > 0.2 && mrand() < late) c.ig = std::max(c.ig, 0.002 + 0.004 * late);
@@ -793,6 +807,7 @@ bool EngineSynth::afEvent(bool sparkOK, double thrT) {
     if (ibangs.size() < 6) ibangs.push_back({-mrand() * 16, amp * 0.35, (0.0004 + 0.0008 * mrand()) * SR, intakeJ});
     spawnBlast(amp * 0.7, air * 0.1, 5, 0, 0);
     if (logAfterfire) afLog.push_back({afClock, amp, 5, air * 0.1});
+    telBangs_++;
   }
   return burn || als;
 }
@@ -807,6 +822,13 @@ void EngineSynth::afBang(Junction* j, double energy, double rise, double gainK, 
   if (popLegacy || zone == 5) spawnBlast(amp, energy, zone, x, -mrand() * 32);
   else spawnPop(energy, zone, x);
   if (amp > 0.3 && zone != 0 && zone != 2) pops_++;
+  telBangs_++;
+  // a bang inside a muffler or a catalytic converter stays in it; at the tip, or past the last one, it spits a flame
+  {
+    double blockX = 0;
+    for (const AfElem& el : afElems) if (el.k == 1 || el.k == 3) blockX = std::max(blockX, el.x1);
+    if (zone == 4 || (zone != 2 && zone != 3 && zone != 5 && x >= blockX)) { flames_++; flameE_ += energy; }
+  }
   if (logAfterfire) afLog.push_back({afClock, amp, zone, energy});
 }
 
@@ -1236,9 +1258,12 @@ void EngineSynth::afStep(double dt) {
     c.fl = std::max(0.0, c.fl - dt);
     c.ig = std::max(0.0, c.ig - dt);
     // gas <-> wall exchange, wall -> ambient air (the tip cools faster);
-    // wall at equilibrium ≈ 0.8 x gas + 66 K (1150 K of gas -> ≈ 990 K of wall, dark red)
+    // wall at equilibrium ≈ 0.8 x gas + 66 K (1150 K of gas -> ≈ 990 K of wall, dark red). The wall's own mass: a
+    // 1.5 mm steel pipe (~1.9 kg a metre) heats in 20-50 s and cools in 40-80 s, not in a few seconds (the
+    // telemetry showed it): the line remembers the last minute of driving
+    constexpr double kWallMass = 8;
     c.T += (c.Tw - c.T) * (1 - std::exp(-dt / c.tw));
-    c.Tw += (c.T - c.Tw) * dt / (2.5 + 4 * xr) + (330 - c.Tw) * dt / (10 - 5 * xr);
+    c.Tw += ((c.T - c.Tw) * dt / (2.5 + 4 * xr) + (330 - c.Tw) * dt / (10 - 5 * xr)) / kWallMass;
     c.Tw = std::min(c.Tw, 1150.0);
     const double comb = std::min(c.f, c.o);
     if (comb < 1e-6) continue;
@@ -1533,6 +1558,7 @@ void EngineSynth::reset() {
     const double dx = X.len / K;
     tcells.assign(K, TCell{});
     nCatCells = 0;
+    const double turbMult = 12;  // the turbine's hot surface against a pipe of its length
     const bool castMan = turbo;
     for (int k = 0; k < K; k++) {
       TCell& c = tcells[k];
@@ -1563,7 +1589,16 @@ void EngineSynth::reset() {
         c.mult = c.kind == 0 ? 2.5 : c.kind == 1 ? 1.3 : 1.0;
         c.eps = c.kind == 0 && castMan ? 0.7 : 0.8;
       }
-      if (afTurbX >= 0 && afTurbX >= c.x - dx / 2 && afTurbX < c.x + dx / 2) { c.turb = true; c.Cw += 6000; }
+      // the turbine: its cast-iron housing (~4.5 kg for a 46 mm inducer, with the size^2.5, each turbo its own),
+      // and the volute, the wheel and the swirl after it give the gas far more hot surface than a pipe of the same
+      // length (a pipe's surface and 13 kg left the housing under 100 C after minutes of driving)
+      if (afTurbX >= 0 && afTurbX >= c.x - dx / 2 && afTurbX < c.x + dx / 2) {
+        c.turb = true;
+        c.Cw += turbo ? 2100 * tb_.count() * std::pow(tb_.inducerMm() / 46, 2.5) : 2100;
+        c.mult = turbMult;
+        c.Aout *= 2;
+        c.eps = 0.8;
+      }
     }
     nCatCells = std::max(1, nCatCells);
     pipeCell.clear();
@@ -1764,6 +1799,10 @@ double EngineSynth::engineSample(double rpmT, double thrT, double loadT, bool fi
       knock = kq * (0.8 + 0.4 * mrand()) * ck * (1 + 0.6 * coldCool);  // harder knock when cold
     }
     if (fires && !diesel) pEvo *= 1 + 0.8 * retK * (1 - charge);  // retarded ignition: late combustion
+    // the air's density (RenewedEngine): cold, dry air holds more oxygen, a bigger charge burns to a higher pressure;
+    // hot or humid air the other way (1 at 40 C in the intake, a warm engine on an ordinary day). A diesel is limited
+    // by its fuel: half the effect
+    if (fires) pEvo *= diesel ? std::sqrt(rhoK_) : rhoK_;
     if (fires) {
       // cold engine: mixture enriched on cold walls, more irregular combustion
       pEvo *= 1 + gauss() * (0.03 + 0.1 * idleish + (rotary ? 0.05 : 0) + 0.05 * coldCool) + 0.22 * vt;
@@ -2067,9 +2106,14 @@ void EngineSynth::thermStep(double dt, double rpmV, double mapV, double boostV, 
   const double tBay = tAmb + 10 + 35 * std::exp(-speedV / 15);
   // intake air: heated under the bonnet at a standstill, by the compression (the intercooler takes three quarters back)
   const double dTc = tAmb * (std::pow(pr, 0.286) - 1) / 0.7;
-  const double iatT = tAmb + 22 * std::exp(-speedV / 6) + 0.3 * dTc;
+  // (rain on the intercooler takes more back)
+  const double iatT = tAmb + 22 * std::exp(-speedV / 6) + 0.3 * (1 - 0.3 * rain_) * dTc;
   tIat += (iatT - tIat) * std::min(1.0, dt / 12);
-  const double mAir = std::max(2e-4, dispTot * rpmV / 120 * std::max(0.05, mapV) * 0.9 * 101325 * pr / (287 * tIat));
+  // humid air: the water vapour takes the place of some air (Magnus formula for its saturation pressure)
+  const double tC = tAmb - 273.15, pv = humid_ * 610.94 * std::exp(17.625 * tC / (tC + 243.04));
+  const double dryK = 1 - 0.378 * pv / 101325;
+  const double mAir = std::max(2e-4, dispTot * rpmV / 120 * std::max(0.05, mapV) * 0.9 * 101325 * pr * dryK / (287 * tIat));
+  rhoK_ = std::max(0.75, std::min(1.25, 313.0 / tIat * dryK / 0.989));
   const double fuelFrac = diesel ? std::max(0.07, chargeV) / 20 : (1 - cutV) / 14.7;
   const double mdot = mAir * (1 + fuelFrac);
   const double pFuel = mAir * fuelFrac * 43e6;
@@ -2077,11 +2121,18 @@ void EngineSynth::thermStep(double dt, double rpmV, double mapV, double boostV, 
   double Tf = diesel ? 470 + 480 * std::max(0.07, chargeV) * (0.5 + 0.5 * rpmN)
                      : 620 + 560 * std::sqrt(std::max(0.0, chargeV)) * (0.45 + 0.55 * rpmN) + 150 * retV + (rotary ? 90 : 0);
   Tf -= 60 * coldCool;
+  Tf -= 400 * (1 - dryK);  // the vapour slows the burn and soaks up heat: a little cooler gas
   const double egtT = Tf * (1 - cutV) + 480 * cutV;
   egtK += (egtT - egtK) * std::min(1.0, dt / 0.25);
 
   const double cp = 1100, sig = 5.67e-8;
   double Tin = egtK;
+  // the EGT probe (telemetry): at the turbine inlet, else at the end of the manifold; a 6 mm sheathed thermocouple
+  // follows the gas with a time constant that grows as the flow falls (its film coefficient goes with the flow^0.6):
+  // ~1.5 s at full flow, up to 10 s at idle
+  int probeAt = -1;
+  for (size_t i = 0; i < tcells.size(); i++) if (tcells[i].turb || tcells[i].kind == 0) { probeAt = int(i); if (tcells[i].turb) break; }
+  double probeGas = egtK;
   for (auto& c : tcells) {
     const double mp = mdot / c.nPar;
     const double Tm = std::max(300.0, c.Tg);
@@ -2098,21 +2149,31 @@ void EngineSynth::thermStep(double dt, double rpmV, double mapV, double boostV, 
     }
     if (c.turb) Tout *= 1 - 0.7 * (1 - std::pow(pr, -0.25));
     c.Tg = 0.5 * (Tin + Tout);
-    const double Tair = c.kind == 0 ? tBay : tAmb;
-    const double hout = c.kind == 0 ? 7 + 1.5 * std::pow(speedV, 0.6) : 5 + 2.2 * std::pow(speedV, 0.75);  // line in the tunnel, under heat shields
+    const bool bay = c.kind == 0 || c.turb;  // the manifold and the turbine sit in the engine bay
+    const double Tair = bay ? tBay : tAmb;
+    double hout = bay ? 7 + 1.5 * std::pow(speedV, 0.6) : 5 + 2.2 * std::pow(speedV, 0.75);
+    // rain: the spray from the wheels on the line under the car (boiling off a hot pipe), less in the bay
+    hout *= 1 + rain_ * (bay ? 0.4 : 2.5 * std::min(1.0, 0.2 + speedV / 15));  // line in the tunnel, under heat shields
     const double Tw2 = c.Tw * c.Tw, Ta2 = Tair * Tair;
     const double loss = c.Aout * (hout * (c.Tw - Tair) + c.eps * sig * (Tw2 * Tw2 - Ta2 * Ta2));
     c.Tw += (Q - loss) * dt / c.Cw;
+    if (&c - tcells.data() == probeAt) probeGas = c.Tg;
     Tin = Tout;
   }
   tailK = Tin;
+  {
+    const double mRef = std::max(2e-4, dispTot * redline / 120 * 1.06 * pr);
+    const double tau = std::min(10.0, std::max(1.5, 1.5 * std::pow(mRef / mdot, 0.6)));
+    if (egtProbe < 0) egtProbe = probeGas;
+    egtProbe += (probeGas - egtProbe) * std::min(1.0, dt / tau);
+  }
 
   // engine: combustion heats the block, which heats the water and the oil; thermostat (85 -> 95 °C), radiator (the air
   // of the speed, the fan), thermal switch of the electric fan (100 / 94 °C), viscous coupling of the mechanical fan
   if (elecFan) { if (tCool > 373) efanOn = true; else if (tCool < 367) efanOn = false; }
   fanVisc = 0.3 + 0.7 * sstep(361.0, 371.0, tCool);
   const double ths = std::max(0.04, sstep(357.0, 368.0, tCool));
-  const double ua = eSize * (30 + 45 * speedV + (efanOn ? 450 : 0) + (hasFan ? 500 * rpmN * fanVisc : 0)) * ths;
+  const double ua = eSize * (30 + 45 * speedV + (efanOn ? 450 : 0) + (hasFan ? 500 * rpmN * fanVisc : 0)) * ths * (1 + 0.4 * rain_);
   const double qComb = (diesel ? 0.26 : 0.30) * pFuel + 1500 * rpmN * eSize;
   const double qbc = 2200 * eSize * (tBlock - tCool);
   const double qbo = (450 + 400 * rpmN) * eSize * (tBlock - tOil);
@@ -2128,6 +2189,41 @@ void EngineSynth::thermApply() {
   for (auto& pp : ad->pipes) pp->setTempK(tIat);
 }
 
+EngineSynth::Telemetry EngineSynth::telemetry() const {
+  Telemetry t;
+  t.rpm = rpm; t.idle = idle; t.redline = redline; t.throttle = thr; t.load = load;
+  t.limiterKind = limKind; t.limiter = limiterOn; t.fuelCut = fuelCut; t.flatShift = flat;
+  t.cutShare = cutK; t.retard = retK; t.knock = diesel ? knock : 0;
+  t.hasVtec = hasVtec; t.vtec = vtOn;
+  t.lambda = telLam_; t.misfires = telMisfires_; t.pops = telBangs_;
+  t.afterfire = afOn;
+  for (const AfCell& c : cells) {
+    t.unburnt += c.f;
+    if (c.fl > 0 || c.ig > 0) t.flame = true;
+    t.hottestC = std::max(t.hottestC, c.T - 273.15);
+    if (c.zone == 2) t.catC = std::max(t.catC, c.Tw - 273.15);
+  }
+  t.th = therm();
+  t.diesel = diesel; t.rotary = rotary; t.turbo = turbo;
+  if (turbo && !turboLegacy) {
+    t.turbos = tb_.count();
+    for (int i = 0; i < 2; i++) t.shaftRpm[i] = tb_.shaftRpm(i);
+    t.shaftShare = tb_.shaft();
+    t.boostBar = tb_.boostBar();
+    t.gate = tb_.gate();
+    t.bov = tb_.bovOpen();
+    t.surge = tb_.surgeFlow();
+    t.turbineC = tb_.egt() - 273.15;
+    t.hasValve = tb_.hasValve();
+    t.boostTarget = tb_.boostTargetBar();
+    t.manifoldBar = (1.01325 + std::max(-1.0, t.boostBar)) * std::max(0.05, std::min(1.0, map));
+  } else {
+    t.manifoldBar = 1.01325 * std::max(0.05, std::min(1.0, map)) * (turbo ? 1 + 0.9 * boost : 1);
+    t.boostBar = turbo ? 0.9 * boost : 0;
+  }
+  return t;
+}
+
 EngineSynth::Therm EngineSynth::therm() const {
   Therm t{};
   t.egtK = egtK;
@@ -2141,6 +2237,12 @@ EngineSynth::Therm EngineSynth::therm() const {
   t.oilC = tOil - 273.15;
   t.iatC = tIat - 273.15;
   t.fan = efan;
+  t.probeK = egtProbe < 0 ? egtK : egtProbe;
+  for (const TCell& c : tcells) {
+    if (c.kind == 0) t.manWallK = std::max(t.manWallK, c.Tw);
+    if (c.turb) t.turbWallK = c.Tw;
+    if (c.kind == 2) t.catWallK = std::max(t.catWallK, c.Tw);
+  }
   return t;
 }
 
@@ -2148,7 +2250,10 @@ void EngineSynth::setWarm(double w, double ambientC) {
   tAmb = ambientC + 273.15;
   tBlock = tCool = tOil = tIat = tAmb;
   egtK = tAmb;
+  egtProbe = -1;
   for (auto& c : tcells) c.Tw = c.Tg = tAmb;
+  // the afterfire's line too: hot as after a few minutes of driving, or at the air's temperature when cold
+  for (auto& c : cells) c.Tw = c.T = tAmb + (760 - 260 * c.x / std::max(0.5, afLen) - tAmb) * std::max(0.0, std::min(1.0, w));
   if (w > 0) {
     // link: a few minutes of driving at half load, then the wait at the start, engine idling
     tBlock = tAmb + (360 - tAmb) * w;
@@ -2180,7 +2285,9 @@ void EngineSynth::render(const SynthOut& O, int n, const EngineParams& P) {
   extW = P.turbo;
   if (hasFan) fanF.set(std::min(9000.0, std::max(150.0, (rpm / 60) * fanRatio * fanBlades * 1.3)), 0.8, SR);
   tAmb = P.ambient + 273.15;
-  vSpeed = P.speed;
+  vSpeed = P.airSpeed >= 0 ? P.airSpeed : P.speed;
+  humid_ = std::max(0.0, std::min(1.0, P.humidity));
+  rain_ = std::max(0.0, std::min(1.0, P.rain));
   if (thermLegacy) {
     for (auto& pp : ex->pipes) { pp->setTemp(0.8 + 0.45 * egt); pp->yT = 1; }
   } else {
@@ -2251,6 +2358,7 @@ void EngineSynth::render(const SynthOut& O, int n, const EngineParams& P) {
     // hiss and the radiator fan above it were a constant breath at a stop
     double s = engineSample(rpmT + limOff, thrE, loadT, firing);
     if (testMute) s = outEx_ = outIn_ = outMech_ = tbOutIn_ = tbOutEx_ = 0;
+    if (testTurboOnly) { s = tbOutIn_ + tbOutEx_; outEx_ = tbOutEx_; outIn_ = tbOutIn_; outMech_ = 0; }
     {
       double* L = idleLp_;
       L[0] += (s - tbOutIn_ - tbOutEx_ - L[0]) * idleLpA_;

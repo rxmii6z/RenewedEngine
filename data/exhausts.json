@@ -8,8 +8,8 @@
     "tips": {"n": 1, "len": 0.15, "d": 90}
   },
   "sultan-alien": {
-    "name": "Wheel Arch Angels Alien: wide pipe, no resonator, short straight-through muffler, huge single tip (deep, boomy, pops)",
-    "line": [{"k": "pipe", "len": 0.35, "d": 63}, {"k": "cat", "len": 0.3, "d": 118}, {"k": "pipe", "len": 1.5, "d": 76},
+    "name": "Wheel Arch Angels Alien: no cat, no resonator, wide pipe, short straight-through muffler, huge single tip (deep, boomy, pops)",
+    "line": [{"k": "pipe", "len": 0.35, "d": 63}, {"k": "pipe", "len": 0.3, "d": 63}, {"k": "pipe", "len": 1.5, "d": 76},
              {"k": "pipe", "len": 1.1, "d": 76}, {"k": "muffler", "len": 0.38, "d": 170, "type": "straight"}],
     "tips": {"n": 1, "len": 0.26, "d": 120},
     "gainScale": 0.8,
@@ -17,8 +17,8 @@
     "soundTone": {"roar": 0.52, "rasp": 0.26, "bright": 0.95}
   },
   "sultan-xflow": {
-    "name": "Wheel Arch Angels X-Flow: no resonator, short sport muffler, twin tips (raspy, high)",
-    "line": [{"k": "pipe", "len": 0.35, "d": 63}, {"k": "cat", "len": 0.3, "d": 118}, {"k": "pipe", "len": 1.2, "d": 65},
+    "name": "Wheel Arch Angels X-Flow: no cat, no resonator, short sport muffler, twin tips (raspy, high)",
+    "line": [{"k": "pipe", "len": 0.35, "d": 63}, {"k": "pipe", "len": 0.3, "d": 63}, {"k": "pipe", "len": 1.2, "d": 65},
              {"k": "pipe", "len": 0.9, "d": 65}, {"k": "muffler", "len": 0.28, "d": 140, "type": "straight"}],
     "tips": {"n": 2, "len": 0.1, "d": 70},
     "gainScale": 1.25,
@@ -349,10 +349,10 @@
   },
 
   "waa-alien": {
-    "name": "Wheel Arch Angels Alien: wide pipe, no resonator, short muffler, one huge tip (deep, pops)",
+    "name": "Wheel Arch Angels Alien: no cat, no resonator, wide pipe, short muffler, one huge tip (deep, pops)",
     "base": "stock",
     "mufflerType": "straight",
-    "drop": ["res"],
+    "drop": ["cat", "res", "premuffler"],
     "pipeScale": 1.2,
     "mufflerScale": [0.8, 0.85],
     "tips": {"n": 1, "d": 115},
@@ -361,10 +361,10 @@
   },
 
   "waa-xflow": {
-    "name": "Wheel Arch Angels X-Flow: no resonator, a short sport muffler, twin tips (raspy, high)",
+    "name": "Wheel Arch Angels X-Flow: no cat, no resonator, a short sport muffler, twin tips (raspy, high)",
     "base": "stock",
     "mufflerType": "straight",
-    "drop": ["res"],
+    "drop": ["cat", "res", "premuffler"],
     "pipeScale": 1.05,
     "mufflerScale": [0.6, 0.7],
     "tips": {"n": 2, "d": 70},
@@ -416,10 +416,10 @@
   },
 
   "loco-low-1": {
-    "name": "Loco Low part 1: chrome twin pipes, glasspack instead of the muffler",
+    "name": "Loco Low part 1: no cat, chrome twin pipes, glasspack instead of the muffler",
     "base": "stock",
     "mufflerType": "straight",
-    "drop": ["res", "cat"],
+    "drop": ["cat", "res", "premuffler"],
     "mufflerScale": [0.8, 0.4],
     "tips": {"n": 2},
     "tipScale": 1.1,
@@ -427,10 +427,10 @@
     "popinessAdd": 0.2
   },
   "loco-low-2": {
-    "name": "Loco Low part 2: big chrome single pipe, short straight-through muffler",
+    "name": "Loco Low part 2: no cat, big chrome single pipe, short straight-through muffler",
     "base": "stock",
     "mufflerType": "straight",
-    "drop": ["res", "cat"],
+    "drop": ["cat", "res", "premuffler"],
     "pipeScale": 1.12,
     "mufflerScale": [0.6, 0.65],
     "tips": {"n": 1, "len": 0.4},
@@ -439,48 +439,55 @@
   },
 
   "tf-small": {
-    "name": "Transfender exh_b_s: stock line, small sport tip",
+    "name": "Transfender exh_b_s: no cat, no resonator, the stock final muffler, small sport tip",
     "base": "stock",
+    "drop": ["cat", "res", "premuffler"],
     "tips": {"n": 1, "len": 0.15},
     "tipScale": 1.1
   },
   "tf-medium": {
-    "name": "Transfender exh_b_m: no resonator, medium tip",
+    "name": "Transfender exh_b_m: no cat, no resonator, medium tip",
     "base": "stock",
-    "drop": ["res"],
+    "drop": ["cat", "res", "premuffler"],
     "tipScale": 1.2,
     "popinessAdd": 0.08
   },
   "tf-large": {
-    "name": "Transfender exh_b_l: no resonator, straight-through muffler, large tip",
+    "name": "Transfender exh_b_l: no cat, no resonator, straight-through muffler, large tip",
     "base": "stock",
     "mufflerType": "straight",
-    "drop": ["res"],
+    "drop": ["cat", "res", "premuffler"],
     "pipeScale": 1.1,
     "mufflerScale": [0.8, 0.75],
     "tipScale": 1.35,
     "popinessAdd": 0.15
   },
   "tf-twin": {
-    "name": "Transfender exh_b_t: no resonator, sport muffler, twin tips",
+    "name": "Transfender exh_b_t: no cat, no resonator, sport muffler, twin tips",
     "base": "stock",
     "mufflerType": "straight",
-    "drop": ["res"],
+    "drop": ["cat", "res", "premuffler"],
     "mufflerScale": [0.85, 0.85],
     "tips": {"n": 2},
     "tipScale": 0.9,
     "popinessAdd": 0.1
   },
   "tf-upswept": {
-    "name": "Transfender exh_b_ts: no resonator, short straight-through muffler, twin upswept tips",
+    "name": "Transfender exh_b_ts: no cat, no resonator, short straight-through muffler, twin upswept tips",
     "base": "stock",
     "mufflerType": "straight",
-    "drop": ["res"],
+    "drop": ["cat", "res", "premuffler"],
     "pipeScale": 1.1,
     "mufflerScale": [0.7, 0.7],
     "tips": {"n": 2, "len": 0.3},
     "tipScale": 0.95,
     "popinessAdd": 0.2
+  },
+
+  "monster-zoomies": {
+    "name": "Monster truck zoomies: one open pipe per cylinder, four a side, pointing up out of the body",
+    "line": [],
+    "tips": {"n": 8, "len": 0.3, "d": 57}
   },
 
   "hotrod-zoomies": {

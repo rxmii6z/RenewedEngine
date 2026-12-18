@@ -24,6 +24,9 @@ struct EngineParams {
   double turbo = -1;  // turbine speed from the physics (0..1), -1 = internal model
   double speed = 0;     // car speed (m/s): cooling of the line, the radiator, the air under the bonnet
   double ambient = 15;  // air temperature (°C)
+  // RenewedEngine: the weather. Relative humidity (0..1), rain (0..1), the air flowing over the car (its speed and
+  // the wind, m/s; -1 = the car's speed)
+  double humidity = 0.5, rain = 0, airSpeed = -1;
 };
 
 namespace synth {
@@ -63,10 +66,38 @@ class EngineSynth {
   void flatShift(double seconds);
   /** number of pops since the start (exhaust flames) */
   int pops() const { return pops_; }
+  /** RenewedEngine: bangs that come out of the tip as a flame (at the tip, or downstream of the last muffler and
+    *  catalytic converter), since the start, and their energy (cylinder charges) */
+  int flames() const { return flames_; }
+  double flameEnergy() const { return flameE_; }
   /** thermal state (test probes): gas at the valve, in the middle and at the end of the line, wall in the middle (K),
     *  water, oil, intake air (°C), electric fan (0..1) */
-  struct Therm { double egtK, midK, tailK, wallMidK, coolantC, oilC, iatC, fan; };
+  struct Therm { double egtK, midK, tailK, wallMidK, coolantC, oilC, iatC, fan;
+                 // RenewedEngine (telemetry): what a gauge reads. A sheathed EGT probe in the manifold's collector (or at
+                 // the turbine inlet) has its own thermal mass; the manifold's, the turbine housing's and the
+                 // catalytic converter's metal (K, -1 = none)
+                 double probeK = 0, manWallK = -1, turbWallK = -1, catWallK = -1; };
   Therm therm() const;
+  /** telemetry: what the engine simulates now (the in-game panel) */
+  struct Telemetry {
+    double rpm = 0, idle = 0, redline = 0, throttle = 0, load = 0;
+    double manifoldBar = 1;     // absolute pressure behind the throttle
+    int limiterKind = 1;        // 0 hard, 1 ECU fuel cut, 2 ignition cut, 3 soft, 4 governor
+    bool limiter = false, fuelCut = false, flatShift = false, vtec = false, hasVtec = false;
+    double cutShare = 0, retard = 0, knock = 0;
+    double lambda = 1;          // last fuelled charge (99: air only)
+    int misfires = 0, pops = 0;
+    bool afterfire = false;
+    double unburnt = 0;         // unburnt fuel in the line (cylinder charges)
+    bool flame = false;         // a flame in the line now
+    double hottestC = 0, catC = -1000;
+    Therm th{};
+    bool turbo = false, diesel = false, rotary = false;
+    int turbos = 0;
+    double shaftRpm[2] = {0, 0}, shaftShare = 0, boostBar = 0, boostTarget = 0, gate = 0, bov = 0, surge = 1, turbineC = 0;
+    bool hasValve = false;
+  };
+  Telemetry telemetry() const;
   /** starting thermal state: 0 = cold engine (air temperature), 1 = hot, as after the drive to the start */
   void setWarm(double w, double ambientC = 15);
   /** one thermal step (dt in s): rpm, manifold pressure, boost pressure (0..1), speed (m/s),
@@ -80,6 +111,7 @@ class EngineSynth {
   std::vector<AfLog> afLog;
   /** tests: a pop of this energy (cylinder charges) at this share of the line's length (zone as in AfLog) */
   void testPop(double energy, int zone, double xShare);
+  bool testTurboOnly = false;  // tests: only the turbo
   bool testMute = false;   // tests: the engine silent, only the pops (and the gearbox)
   bool popLegacy = false;
   bool turboLegacy = false;
@@ -143,6 +175,9 @@ class EngineSynth {
   void thermApply();
   double tAmb = 288, egtK = 750, tailK = 600, tBlock = 365, tCool = 361, tOil = 355, tIat = 300, dispTot = 0.002, eSize = 1;
   double coldOil = 0, coldCool = 0, fanVisc = 1;
+  double egtProbe = -1;  // telemetry: the EGT probe's own temperature (K)
+  double humid_ = 0.5, rain_ = 0;  // the weather (EngineParams)
+  double rhoK_ = 1;  // the intake air's density against 40 C (combustion pressure)
   bool elecFan = true, efanOn = false;
   double efan = 0, efanPh = 0, vSpeed = 0;
   int nCatCells = 1;
@@ -239,6 +274,10 @@ class EngineSynth {
 
   // ---- afterfire / backfire: settings from the sheet's "afterfire"
   bool afOn = false;
+  double telLam_ = 1;  // telemetry: the last charge's air / fuel (stoichiometric = 1)
+  int telMisfires_ = 0, telBangs_ = 0;
+  int flames_ = 0;
+  double flameE_ = 0;  // telemetry: misfires, pops (any size)
   double afOverrun = 0;     // fuel kept on overrun (0 = stock injection cut, 1 = carburettor / race ITB)
   double afCutDelay = 0.4;  // delay before the overrun injection cut (s)
   bool afIgnLim = false;    // limiter by ignition cut (the mixture goes raw into the exhaust)

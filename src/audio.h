@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "render.h"
+#include "grw/engine_synth.h"
 
 namespace grw { struct CarSpec; }
 
@@ -30,6 +31,15 @@ struct EngineFrame {
   int shiftKind = 0;      // 0 converter automatic, 1 sport automatic, 2 manual
   double flatShift = 0;   // ignition cut with the throttle held (s)
   double shiftTime = 0.3, pedal = 0;
+  bool telemetry = false;  // publish this car's simulated state (the telemetry panel)
+  double ambientC = 20, humidity = 0.5, rain = 0, airSpeed = -1;  // the weather (EngineParams)
+};
+
+// the simulated state of the car whose frame asked for it (AudioTelemetry)
+struct EngineTelemetry {
+  double time = 0;  // AudioNow() when it was taken
+  int profile = -1;
+  grw::EngineSynth::Telemetry e;
 };
 
 struct AudioHooks {
@@ -42,13 +52,16 @@ struct AudioHooks {
 bool AudioStart(const std::vector<grw::CarSpec>* profiles, const AudioHooks& hooks, double volume, int sampleRate);
 /** builds these profiles' synths ahead of need, the first one first (a car's stock line, then its tuning lines) */
 void AudioPrepare(const std::vector<int>& profiles);
-/** this car's state for the next physics step; active = false lets its voice fade out and end */
-void AudioPush(const EngineFrame& f);
+/** this car's state for the next physics step; active = false lets its voice fade out and end. Returns the flames
+ *  its exhaust spat since the last push (and their energy, cylinder charges) */
+int AudioPush(const EngineFrame& f, double* flameEnergy = nullptr);
 /** voices sounding now */
 int AudioVoices();
 /** time base shared with the audio thread (s) */
 double AudioNow();
 /** rendering cost, % of one core (moving average) */
 double AudioCpu();
+/** the last telemetry snapshot; never waits on the audio thread (false: none, or being written) */
+bool AudioTelemetry(EngineTelemetry& out);
 
 }  // namespace re

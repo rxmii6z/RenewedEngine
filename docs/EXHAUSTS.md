@@ -4,7 +4,10 @@ In a real car the engine makes the pulses, and the exhaust line decides a large 
 diameters and lengths, the catalytic converter, the resonator, the muffler and the tips. RenewedEngine simulates that
 line, so **changing the exhaust changes the sound**, as it would in real life.
 
-Each car has a **stock line**. Each exhaust tuning part of the game selects another line. The game tells which part is
+Each car has a **stock line**. Each exhaust tuning part of the game selects another line. **Every tuning line drops
+the catalytic converter and the resonator, and keeps only the final muffler** (any muffler before it becomes a plain
+pipe): the unburnt fuel no longer burns in the cat, so the pops and bangs come through, and the car is louder.
+Each part then has its own muffler, pipe and tips. The game tells which part is
 fitted (`CVehicle::GetReplacementUpgrade`, slot 19), and the sound changes within half a second.
 
 ## The game's exhaust parts
@@ -24,23 +27,23 @@ instead of replacing it. A large exhaust on a small four is still a small four w
 
 | Part | Line | Effect |
 |---|---|---|
-| `exh_b_s` | `tf-small`: stock line, slightly bigger tip | a little louder |
-| `exh_b_m` | `tf-medium`: no resonator, bigger tip | louder, more drone |
-| `exh_b_l` | `tf-large`: no resonator, wider pipe, straight-through muffler, large tip | loud, deep, pops |
-| `exh_b_t` | `tf-twin`: no resonator, sport muffler, twin tips | louder, raspier |
-| `exh_b_ts` | `tf-upswept`: no resonator, short straight-through muffler, twin long tips | loudest of the generic parts |
+| `exh_b_s` | `tf-small`: no cat or resonator, the stock final muffler, slightly bigger tip | louder, more pops |
+| `exh_b_m` | `tf-medium`: no cat or resonator, bigger tip | louder, more drone |
+| `exh_b_l` | `tf-large`: no cat or resonator, wider pipe, straight-through muffler, large tip | loud, deep, pops |
+| `exh_b_t` | `tf-twin`: no cat or resonator, sport muffler, twin tips | louder, raspier |
+| `exh_b_ts` | `tf-upswept`: no cat or resonator, short straight-through muffler, twin long tips | loudest of the generic parts |
 
 ## Per-car lines
 
 | Car | Stock | Parts | State |
 |---|---|---|---|
-| Sultan | `sultan-stock`: cat, resonator, muffler, single 90 mm tip | Alien `exh_a_s` → `sultan-alien`: 76 mm pipe, no resonator, short straight-through muffler, single 120 mm tip (deep, boomy, more pops). X-Flow `exh_c_s` → `sultan-xflow`: no resonator, short sport muffler, twin 70 mm tips (raspy, higher) | **done**; check by ear in game |
+| Sultan | `sultan-stock`: cat, resonator, muffler, single 90 mm tip | Alien `exh_a_s` → `sultan-alien`: no cat, 76 mm pipe, no resonator, short straight-through muffler, single 120 mm tip (deep, boomy, more pops). X-Flow `exh_c_s` → `sultan-xflow`: no cat, no resonator, short sport muffler, twin 70 mm tips (raspy, higher) | **done**; check by ear in game |
 | `v8-classic` cars | `v8-classic-single`: single 57 mm pipe, big round muffler, long tailpipe | Transfender: generic lines. Loco Low (Tornado, Remington, Broadway): see below | **done** |
 | `v8-muscle` cars | `v8-muscle-dual`: 70 mm pipe, small turbo-style mufflers, twin tips | Transfender: generic lines. Loco Low (Blade, Savanna, Slamvan): see below | **done** |
 | `v8-sedan` cars | `v8-sedan-dual`: cat, resonator, muffler, twin tips | Transfender: generic lines | **done** |
 | Supercars | `supercar-twin-turbo`, `gt-quad` (four centre tips), `v10-side` (side pipes), `v12-supercar-stock`, `flat6-rear` | Transfender (Cheetah only): generic lines, `exh_b_ts` is +5 dB | **done** |
 | Everyday cars, vans and trucks | `compact-single`, `v6-single`, `i6-classic-single`, `i6-sedan-twin`, `pickup-side`, `van-under`, `truck-stack`, `bus-under` | Transfender: generic lines | **done** |
-| Tuners | `sport-compact-stock`, `tuner-turbo-stock`, `rotary-stock`, `i6-turbo-stock`, `v6-turbo-stock` | Wheel Arch Angels (Uranus, Jester, Elegy, Flash, Stratum): Alien → `waa-alien` (wider pipe, no resonator, one huge tip, pops), X-Flow → `waa-xflow` (no resonator, short sport muffler, twin tips); both change the car's own stock line. Transfender: generic lines | **done** |
+| Tuners | `sport-compact-stock`, `tuner-turbo-stock`, `rotary-stock`, `i6-turbo-stock`, `v6-turbo-stock` | Wheel Arch Angels (Uranus, Jester, Elegy, Flash, Stratum): Alien → `waa-alien` (no cat, wider pipe, no resonator, one huge tip, pops), X-Flow → `waa-xflow` (no cat, no resonator, short sport muffler, twin tips); both change the car's own stock line. Transfender: generic lines | **done** |
 | Sports, trucks and specials | `v8-sport-dual`, `v8-truck-single`, `blown-zoomies` (open headers), `hotrod-zoomies` (eight open pipes, the Hotknife), `race-side` (side pipes, no muffler), `v12-luxury-twin`, `flat4-rear`, `buggy-open`, `diesel-v8-under`, `farm-stack`, `tank-grille`, `small-single` | Transfender: generic lines | **done** |
 
 ## Loco Low lines

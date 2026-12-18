@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
-project(RenewedEngine CXX)
+project(RenewedEngine VERSION 0.2.0 LANGUAGES CXX)
+add_compile_definitions(RE_VERSION="${PROJECT_VERSION}")
 
 # GTA SA is a 32-bit game: configure with -A Win32.
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
@@ -15,7 +16,7 @@ add_library(synth STATIC src/synth/engine_synth.cpp src/synth/turbo.cpp src/synt
 target_include_directories(synth PUBLIC src/synth)
 set_target_properties(synth PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
 
-add_library(RenewedEngine SHARED src/main.cpp src/catalog.cpp src/audio.cpp src/render.cpp src/gearbox.cpp)
+add_library(RenewedEngine SHARED src/main.cpp src/catalog.cpp src/audio.cpp src/render.cpp src/gearbox.cpp src/telemetry.cpp)
 target_link_libraries(RenewedEngine PRIVATE synth ole32)
 set_target_properties(RenewedEngine PROPERTIES SUFFIX ".asi" PREFIX "" CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
 

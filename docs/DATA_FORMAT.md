@@ -76,7 +76,7 @@ One object per engine id. The fields are those of the synth (the same as the pro
 | `idleRpm`, `redlineRpm`, `limiterRpm` | rev range |
 | `limiterType` (RenewedEngine) | the engine's rev limiter: `hard` (an old car's breaker or rotor cut: a deep "ra-ta-ta", ~7 Hz), `ecu` (an ECU's fuel cut: a quick "brrrap", ~12 Hz), `race` (a race ECU's ignition cut: sharp, ~18 Hz, with bangs), `soft` (an ECU that skips cylinders and retards the rest: the revs hold, a rough hum), `governor` (a diesel's or a small engine's governor: no cut, the fuel tapers off and the revs hunt a little). By default from the fuel system: carburettor `hard`, diesel `governor`, ignition cut `race`, else `ecu` |
 | `torqueCurve [[rpm, Nm], ...]` | full-load torque; shapes the push and the shifts (the push is scaled to the game's performance) |
-| `engineInertia` | how fast the revs move (kg·m²) |
+| `engineInertia` | the flywheel (kg·m²): how fast the free engine loses its revs; a car's is at least a street flywheel for its size |
 | `gears [reverse, 0, 1st, 2nd, ...]`, `finalDrive`, `shiftTime`, `launchRpm`, `wheelRadius`, `drive` (`fwd`, `rwd`, `awd`) | gearbox; the final drive is fitted to the game's top speed in game |
 | `gearbox {shafts, fd [teeth, teeth]}` | gear whine |
 | `exhaustBanks` | which manifold each cylinder feeds |
@@ -112,7 +112,7 @@ A **change of the stock line** (`"base": "stock"`), for parts that fit many cars
 
 | Field | Meaning |
 |---|---|
-| `drop: ["res", "cat", "muffler"]` | those elements become a plain pipe of the same length |
+| `drop: ["res", "cat", "muffler", "premuffler"]` | those elements become a plain pipe of the same length (`premuffler`: every muffler but the last one). The tuning lines drop `cat`, `res` and `premuffler` |
 | `pipeScale` | multiplies the pipe diameters |
 | `mufflerScale [len, d]` | multiplies the muffler's length and diameter (smaller = less silencing) |
 | `mufflerType` | the mufflers' `type` (see above) |

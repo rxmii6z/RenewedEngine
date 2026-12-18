@@ -56,8 +56,13 @@ class Turbo {
   double bovOpen() const { return bovX; }
   double tDesign() const { return s_.diesel ? 900 : 1100; }  // the gas temperature at full load (K)
   double surgeFlow() const;  // first compressor's flow / its surge flow (< 0: reversed)
+  double shaftRpm(int i) const { return i < n_ ? u_[i].w * 9.5492966 : 0; }  // telemetry: shaft speed (rpm)
+  int count() const { return n_; }
+  bool hasValve() const { return hasValve_; }
+  double inducerMm() const { return indMm_; }  // compressor inducer (mm)
+  double boostTargetBar() const { return s_.boostBar; }
   double dbgT = 0, dbgC = 0, dbgF = 0;  // tests: the first shaft's torques (turbine, compressor, friction)
-  double testK[5] = {1, 1, 1, 1, 1};  // tests: tones, tip noise, inlet rush, stall, inlet pulse
+  double testK[5] = {1, 1, 1, 1, 1};  // tests: tones (whistle, blade passing), tip clearance noise, inlet rush, surge, inlet pulse
 
  private:
   static constexpr double kP0 = 101325, kR = 287, kTb = 320, kRho0 = 1.18;
@@ -73,9 +78,13 @@ class Turbo {
     double order[25] = {};          // shaft order weights (buzz-saw: every wheel its own)
     double chuff = 0, mt = 0, mwg = 0, c0 = 0, loadT = 0;
     double buzz = 0, rushA = 0, stallA = 0, rc = 1, rs = 0, toneA = 0, whineA = 0, gateA = 0;  // sound, per control step
-    BP tip, rush, stall, surge, surgeBody;
+    BP tip, rush, stall, surge, surgeBody, tick, duct[4];
+    double ductW[4] = {};
     double surgeA = 0, surgeEnv = 0, jit = 0, hood1 = 0, hood2 = 0;
+    double fwdPk = 0, tickA = 0, tickEnv = 0, surging = 0;  // surge: the forward flow before a reversal, its "t"
+    bool armed = true;
     double whinePh = 0;
+    double fm = 0, syncA = 0, tcnA = 0;  // the shaft's speed wander, the unbalance whistle, the tip clearance noise
   };
   void control(double dt, bool sound);
   double dpComp(const Unit& u, double mc) const;
@@ -91,12 +100,14 @@ class Turbo {
   int tick_ = 0;
   uint32_t rng_ = 1;
   // sound state
-  BP bovA, bovB, bovC, gateF, recLp;
+  BP bovA, bovA2, bovB, bovC, bovS, gateF, recLp;
   double hoodA_ = 0.4, jitA_ = 0.02, surgeAtk_ = 0.003, surgeRel_ = 0.001, chuffA_ = 0.02;
-  double bovK_ = 0, bovBright_ = 0, bovPop_ = 0, bovPopLp_ = 0, mBovPrev_ = 0, popA_ = 0.04;
+  double bovK_ = 0, bovBright_ = 0, bovGap_ = 0, bovShock_ = 0, bovPop_ = 0, bovPopLp_ = 0, mBovPrev_ = 0, popA_ = 0.04;
+  double tickDecay_ = 0.99;
   double chuffLp = 0, amp_ = 1, unitK_ = 1, bovUj = 0;
   bool seqOn_ = false, ccvOpen_ = false;  // sequential: second turbo asked for, its outlet valve open
   bool atmo_ = false, hasValve_ = true, extGate_ = false;
+  double indMm_ = 46;
 };
 
 }  // namespace grw

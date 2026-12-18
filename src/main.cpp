@@ -24,6 +24,7 @@
 #include "audio.h"
 #include "catalog.h"
 #include "gearbox.h"
+#include "telemetry.h"
 #include "grw/car_spec.h"
 #include "grw/json.h"
 
@@ -276,12 +277,24 @@ double g_t100 = -1;         // 0-100 km/h timer (s), -1 = off
 int g_lastLoggedGear = 99;
 double g_statT = 0;
 
+// ---- the telemetry panel ([RenewedEngine] Telemetry): the gearbox's side, kept here by the game thread
+bool g_telOn = false;        // Telemetry=1
+bool g_telShown = true;      // the toggle key
+int g_telKey = 0;            // TelemetryKey (virtual key code, 0 = none)
+float g_telScale = 1;
+re::GameTelemetry g_telGame;
+double g_telAt = -10;        // AudioNow() of the player's last physics step
+
 // Where the sound comes from on this model (the demo's three sources), car frame (right, up, back), and the height of
 // the model's origin above the ground. CModelInfo::ms_modelInfoPtrs (0xA9B0C8); CBaseModelInfo +0x14 colmodel
 // (bounding box min +0, max +0xC); CVehicleModelInfo +0x5C vehicle structure, its dummies from +0 (6 exhaust, 7 engine).
 struct Sources {
   re::V3 src[3];
   double originHeight = 0.5;
+  // where the game's exhaust smoke comes out (CVehicle::AddExhaustParticles 0x6DE240: the exhaust dummy as it is,
+  // mirrored for a double exhaust): the flames come out there too. Model frame: x right, y forward, z up
+  float pipe[3] = {0, 0, 0};
+  bool pipeOk = false;
 };
 Sources g_srcs;  // the player's car
 void SetUpSources(uint8_t* veh, Sources& S, bool log) {
@@ -302,6 +315,8 @@ void SetUpSources(uint8_t* veh, Sources& S, bool log) {
   const float* exD = vs ? reinterpret_cast<const float*>(vs + 6 * 12) : nullptr;
   const float* enD = vs ? reinterpret_cast<const float*>(vs + 7 * 12) : nullptr;
   const bool exOk = exD && inBox(exD) && exD[1] < 0, enOk = enD && inBox(enD);
+  S.pipeOk = exD && inBox(exD);
+  if (S.pipeOk) for (int k = 0; k < 3; k++) S.pipe[k] = exD[k];
   // model frame: x right, y forward, z up
   float ex[3] = {0, mn[1] + 0.1f, mn[2] + 0.3f};
   if (exOk) for (int k = 0; k < 3; k++) ex[k] = exD[k];
@@ -331,6 +346,8 @@ void SetUpSources(uint8_t* veh, Sources& S, bool log) {
   Log("sound sources (right, up, back): exhaust %.2f %.2f %.2f (%s), intake %.2f %.2f %.2f (%s), engine %.2f %.2f %.2f (%s), origin %.2f m above the ground",
       S.src[0].x, S.src[0].y, S.src[0].z, own ? "vehicles.json" : exOk ? "dummy" : "box", S.src[1].x, S.src[1].y, S.src[1].z, frontEngine ? "front" : "on the engine", S.src[2].x, S.src[2].y,
       S.src[2].z, enOk ? "dummy" : "box", S.originHeight);
+  if (S.pipeOk) Log("exhaust smoke (and flames) at %.2f %.2f %.2f (right, forward, up)%s", S.pipe[0], S.pipe[1], S.pipe[2],
+                   (At<uint32_t>(At<uint8_t*>(veh, V_Handling), 0xCC) & 0x2000) ? ", and its mirror" : "");
 }
 
 // a model the game laid out differently (another mod) must not take the game down: default sources then
@@ -342,6 +359,7 @@ void SetUpSourcesSafe(uint8_t* veh, Sources& S, bool log) {
     S.src[1] = {0, 0.25, -1.8};
     S.src[2] = {0, 0.1, -1.3};
     S.originHeight = 0.5;
+    S.pipeOk = false;
     if (log) Log("sound sources: the model could not be read, default positions");
   }
 }
@@ -492,6 +510,119 @@ void FillPose(re::Pose& ps, uint8_t* veh, const Sources& S, bool inside) {
   for (int k = 0; k < 3; k++) ps.src[k] = S.src[k];
   ps.inAxis = {0, 0, -1};  // the intake breathes forwards
 }
+
+uint32_t Frame() { return Mem<uint32_t>(0xB7CB4C); }  // CTimer::m_FrameCounter
+
+// ---- the weather: the game has none of a temperature or a humidity, so they come from its weather type (each type
+// belongs to a region: Los Santos, San Fierro, Las Venturas, the countryside, the desert), the hour and the rain.
+// CWeather: OldWeatherType 0xC81320, NewWeatherType 0xC8131C (int16), InterpolationValue 0xC8130C, Rain 0xC81324,
+// Wind 0xC812F0 (floats), WindDir 0xC813E0 (CVector); CClock hours 0xB70153, minutes 0xB70152
+struct Weather {
+  double tempC = 20, humidity = 0.5, rain = 0, wind = 0;  // wind: m/s
+  double windX = 0, windY = 0;                            // m/s, world
+  int type = 1;
+};
+Weather g_weather;
+uint32_t g_weatherFrame = 0xFFFFFFFFu;
+double g_weatherLog = -100;
+// per weather type: afternoon peak (C), day-night swing (C), relative humidity
+struct WeatherKind { double peak, swing, rh; const char* name; };
+const WeatherKind kWeather[23] = {
+    {32, 9, 0.45, "LS extra sunny"}, {29, 9, 0.5, "LS sunny"},       {33, 9, 0.45, "LS smog"},       {30, 8, 0.5, "LS sunny smog"},
+    {22, 5, 0.65, "LS cloudy"},      {21, 7, 0.65, "SF sunny"},       {24, 8, 0.6, "SF extra sunny"}, {17, 4, 0.75, "SF cloudy"},
+    {13, 3, 0.95, "SF rain"},        {14, 3, 0.97, "SF fog"},         {34, 12, 0.2, "LV sunny"},      {38, 13, 0.15, "LV extra sunny"},
+    {27, 7, 0.35, "LV cloudy"},      {30, 11, 0.4, "country extra sunny"}, {27, 10, 0.45, "country sunny"}, {20, 5, 0.65, "country cloudy"},
+    {15, 3, 0.95, "country rain"},   {41, 16, 0.1, "desert extra sunny"}, {37, 15, 0.12, "desert sunny"}, {35, 8, 0.15, "sandstorm"},
+    {15, 2, 1.0, "underwater"},      {22, 6, 0.5, "extra colours"},   {22, 6, 0.5, "extra colours"}};
+const Weather& CurrentWeather() {
+  if (Frame() == g_weatherFrame) return g_weather;
+  g_weatherFrame = Frame();
+  Weather& w = g_weather;
+  auto kind = [](int t) -> const WeatherKind& { return kWeather[(t >= 0 && t < 23) ? t : 1]; };
+  const int o = Mem<int16_t>(0xC81320), n = Mem<int16_t>(0xC8131C);
+  const double k = std::clamp(double(Mem<float>(0xC8130C)), 0.0, 1.0);
+  const double hour = Mem<uint8_t>(0xB70153) % 24 + Mem<uint8_t>(0xB70152) % 60 / 60.0;
+  const double rain = std::clamp(double(Mem<float>(0xC81324)), 0.0, 1.0);
+  // coolest just before dawn (4 h), warmest in the afternoon (15 h)
+  const double ph = std::cos(2 * 3.14159265 * (hour - 15) / 24);
+  auto temp = [&](const WeatherKind& c) { return c.peak - c.swing * (1 - (hour < 4 || hour > 15 ? ph : std::cos(3.14159265 * (hour - 15) / 11))) / 2; };
+  const WeatherKind &a = kind(o), &b = kind(n);
+  w.type = k < 0.5 ? o : n;
+  w.tempC = temp(a) + (temp(b) - temp(a)) * k - 3 * rain;
+  // the air holds as much water at night: its relative humidity rises as it cools
+  const double rh = a.rh + (b.rh - a.rh) * k;
+  w.humidity = std::clamp(rh + 0.15 * (1 - ph) / 2 * (1 - rh) + 0.5 * rain * (1 - rh), 0.03, 1.0);
+  w.rain = rain;
+  const double wind = std::clamp(double(Mem<float>(0xC812F0)), 0.0, 2.0);
+  const float* wd = reinterpret_cast<const float*>(0xC813E0);
+  const double wl = std::sqrt(double(wd[0]) * wd[0] + double(wd[1]) * wd[1]);
+  w.wind = wind * 15;  // the game's 0..1 to a breeze..a gale
+  w.windX = wl > 1e-4 ? wd[0] / wl * w.wind : 0;
+  w.windY = wl > 1e-4 ? wd[1] / wl * w.wind : 0;
+  const double now = re::AudioNow();
+  if (g_log && now - g_weatherLog > 60) {
+    g_weatherLog = now;
+    Log("weather: %s -> %s (%.2f), %02d:%02d, rain %.2f, wind %.2f (%.1f m/s): air %.1f C, humidity %.0f %%", a.name, b.name, k,
+        int(hour), int((hour - int(hour)) * 60), rain, wind, w.wind, w.tempC, w.humidity * 100);
+  }
+  return w;
+}
+const char* WeatherName(int t) { return kWeather[(t >= 0 && t < 23) ? t : 1].name; }
+
+// the car's speed through the air: its own (CPhysical move speed +0x44, per 1/50 s) against the wind
+double AirSpeed(uint8_t* veh, const Weather& w) {
+  const float* mv = reinterpret_cast<const float*>(veh + 0x44);
+  const double vx = mv[0] * 50.0 - w.windX, vy = mv[1] * 50.0 - w.windY, vz = mv[2] * 50.0;
+  return std::sqrt(vx * vx + vy * vy + vz * vz);
+}
+
+// ---- flames out of the exhaust when it bangs: the game's muzzle flash ("gunflash"), as Fx_c::TriggerGunshot makes
+// it without an entity (0x4A0EE6..): FxManager_c::FxRwMatrixCreate 0x4A9440, Fx_c::CreateMatFromVec 0x49E950,
+// FxManager_c::CreateFxSystem 0x4A9BE0, FxSystem_c::CopyParentMatrix 0x4AA890, PlayAndKill 0x4AA3D0,
+// FxManager_c::FxRwMatrixDestroy 0x4A9460 (g_fxMan 0xA9AE80, g_fx 0xA9AE00)
+bool g_flamesOn = true;
+void* const kFxMan = reinterpret_cast<void*>(0xA9AE80);
+void* const kFx = reinterpret_cast<void*>(0xA9AE00);
+void SpawnFlame(const float* pos, const float* dir) {
+  using MatCreate = void*(__thiscall*)(void*);
+  using MatFromVec = void(__thiscall*)(void*, void*, const float*, const float*);
+  using Create = void*(__thiscall*)(void*, const char*, const float*, void*, bool);
+  using SysFn = void(__thiscall*)(void*);
+  using MatDestroy = void(__thiscall*)(void*, void*);
+  void* mat = reinterpret_cast<MatCreate>(0x4A9440)(kFxMan);
+  if (!mat) return;
+  reinterpret_cast<MatFromVec>(0x49E950)(kFx, mat, pos, dir);
+  const float zero[3] = {0, 0, 0};
+  if (void* sys = reinterpret_cast<Create>(0x4A9BE0)(kFxMan, "gunflash", zero, mat, false)) {
+    reinterpret_cast<SysFn>(0x4AA890)(sys);  // its own copy of the matrix: ours goes back at once
+    reinterpret_cast<SysFn>(0x4AA3D0)(sys);
+  }
+  reinterpret_cast<MatDestroy>(0x4A9460)(kFxMan, mat);
+}
+// n flames of this energy at the car's exhaust (and its mirror for a double exhaust: handling flag 0x2000, as the
+// game's nitro does)
+void ExhaustFlames(uint8_t* veh, const Sources& S, int n, double energy) {
+  if (!g_flamesOn || n <= 0 || GameSilent() || CamDist(veh) > 70) return;
+  const float* m = At<float*>(veh, V_Matrix);
+  if (!m) return;
+  const uint8_t* h = At<uint8_t*>(veh, V_Handling);
+  const bool dual = h && (At<uint32_t>(h, 0xCC) & 0x2000);
+  // where the smoke comes out (else the sound's exhaust: right, up, back to the model frame)
+  const float lx = S.pipeOk ? S.pipe[0] : float(S.src[0].x), ly = S.pipeOk ? S.pipe[1] : float(-S.src[0].z),
+              lz = S.pipeOk ? S.pipe[2] : float(S.src[0].y);
+  const float dir[3] = {-m[4] + 0.15f * m[8], -m[5] + 0.15f * m[9], -m[6] + 0.15f * m[10]};
+  const int shots = std::min(n, 2) + (energy / std::max(1, n) > 0.6 ? 1 : 0);  // a big bang: a bigger flash
+  for (int side = 0; side < (dual ? 2 : 1); side++) {
+    const float x = side ? -lx : lx;
+    for (int k = 0; k < shots; k++) {
+      const float back = 0.08f * k;  // a second flash a little further out
+      const float p[3] = {m[12] + m[0] * x + m[4] * (ly - back) + m[8] * lz, m[13] + m[1] * x + m[5] * (ly - back) + m[9] * lz,
+                          m[14] + m[2] * x + m[6] * (ly - back) + m[10] * lz};
+      SpawnFlame(p, dir);
+    }
+  }
+}
+
 // the synth's state from the gearbox's
 void FillFrame(re::EngineFrame& f, uint8_t* veh, int prof, const re::GearboxIn& in, const re::GearboxOut& o) {
   f.key = reinterpret_cast<uintptr_t>(veh);
@@ -511,6 +642,11 @@ void FillFrame(re::EngineFrame& f, uint8_t* veh, int prof, const re::GearboxIn& 
   f.shiftKind = o.shiftKind;
   f.flatShift = o.flatShift;
   f.pedal = std::fabs(in.gas);
+  const Weather& w = CurrentWeather();
+  f.ambientC = w.tempC;
+  f.humidity = w.humidity;
+  f.rain = w.rain;
+  f.airSpeed = AirSpeed(veh, w);
 }
 re::GearboxIn GearIn(uint8_t* veh, double dt, float gas, uint8_t vanillaGear, float vel, uint8_t wheelsOnGround, uint8_t cheat) {
   re::GearboxIn in;
@@ -590,7 +726,6 @@ void TrafficSelect(double now) {
   }
 }
 
-uint32_t Frame() { return Mem<uint32_t>(0xB7CB4C); }  // CTimer::m_FrameCounter
 
 // the car followed (set up the first time it comes near), or null
 TrafficCar* TrafficFollow(uint8_t* veh, double now) {
@@ -663,7 +798,8 @@ void TrafficSound(uint8_t* veh, TrafficCar& t, const re::GearboxIn& in, const re
     f.pose.occl = Hidden(veh, now);
     t.hidden = f.pose.occl > 0.5;
   }
-  re::AudioPush(f);
+  double fe = 0;
+  if (const int fl = re::AudioPush(f, &fe)) ExhaustFlames(veh, t.src, fl, fe);
   MuteSet(veh + V_Audio, now);
 }
 
@@ -864,7 +1000,37 @@ float OnDrive(uint8_t* veh, float thrust, float gas, uint8_t vanillaGear, float 
   const int mode = CamMode();
   const bool inside = playerDrives && mode == 16;  // MODE_1STPERSON: the bonnet / bumper view, the demo's in-car mix
   FillPose(f.pose, veh, g_srcs, inside);
-  re::AudioPush(f);
+  if (playerDrives && g_telOn) {
+    f.telemetry = true;
+    const std::string& id = g_profiles[size_t(g_prof)].id;  // engine+line(>part line)
+    const size_t plus = id.find('+');
+    g_telGame.engine = id.substr(0, plus);
+    g_telGame.line = plus == std::string::npos ? "" : id.substr(plus + 1);
+    if (const size_t at = g_telGame.line.find('@'); at != std::string::npos) g_telGame.line.resize(at);  // the car's own variant
+    if (const size_t gt = g_telGame.line.find('>'); gt != std::string::npos) g_telGame.line = g_telGame.line.substr(gt + 1);
+    g_telGame.gear = o.gear;
+    g_telGame.gears = int(g_box.spec().ratios.size());
+    g_telGame.kmh = in.v * 3.6;
+    g_telGame.torque = o.torque;
+    g_telGame.lockup = o.lockup;
+    g_telGame.thrustMul = o.thrustMul;
+    g_telGame.shifting = o.shifting;
+    g_telGame.vanillaDrive = g_vanillaDrive;
+    {
+      const Weather& w = CurrentWeather();
+      char b[64];
+      snprintf(b, sizeof b, "%s, %02d:%02d", WeatherName(w.type), int(Mem<uint8_t>(0xB70153)), int(Mem<uint8_t>(0xB70152)));
+      g_telGame.weather = b;
+      g_telGame.airC = w.tempC;
+      g_telGame.humidity = w.humidity;
+      g_telGame.rain = w.rain;
+      g_telGame.wind = w.wind;
+      g_telGame.airSpeed = f.airSpeed;
+    }
+    g_telAt = now;
+  }
+  double fe = 0;
+  if (const int fl = re::AudioPush(f, &fe)) ExhaustFlames(veh, g_srcs, fl, fe);
   g_lastTick = now;
   MuteSet(veh + V_Audio, now);
 
@@ -884,6 +1050,22 @@ float OnDrive(uint8_t* veh, float thrust, float gas, uint8_t vanillaGear, float 
     }
   }
   return thrust;
+}
+
+// ---- CHud::Draw, called at 0x53E4FF by Render2dStuff: the telemetry panel over the HUD
+using HudFn = void(__cdecl*)();
+HudFn g_origHud = nullptr;
+void __cdecl HudHook() {
+  g_origHud();
+  if (g_telKey && re::TelemetryKey(g_telKey)) g_telShown = !g_telShown;
+  if (!g_telShown || GameSilent()) return;
+  const double now = re::AudioNow();
+  if (now - g_telAt > 0.3 || !g_veh) return;  // not driving a synthesized car
+  re::EngineTelemetry t;
+  if (!re::AudioTelemetry(t) || now - t.time > 0.5 || t.profile != g_prof) return;
+  g_telGame.cpu = re::AudioCpu();
+  g_telGame.voices = re::AudioVoices();
+  re::TelemetryDraw(t, g_telGame, g_telScale);
 }
 
 float __fastcall DriveHook(void* tr, void*, float* gas, uint8_t* gear, float* gcc, float* vel, float* in1, float* in2,
@@ -957,7 +1139,7 @@ void Init(HMODULE self) {
   if (wchar_t* sl = wcsrchr(g_dir, L'\\')) *sl = 0;
   g_log = GetPrivateProfileIntW(L"RenewedEngine", L"Log", 1, g_ini) != 0;
   if (g_log) { FILE* f = nullptr; if (_wfopen_s(&f, g_logPath, L"w") == 0 && f) fclose(f); }
-  Log("RenewedEngine");
+  Log("RenewedEngine %s", RE_VERSION);
   if (const uint32_t sig = ExeSignature(); sig != 0x94BF) {
     Log("this gta_sa.exe is not version 1.0 US (0x82457C = %08X): RenewedEngine does nothing", unsigned(sig));
     return;
@@ -987,6 +1169,15 @@ void Init(HMODULE self) {
   const bool b = HookCall(0x6BA63D, reinterpret_cast<void*>(&BikeDriveHook), reinterpret_cast<void**>(&g_origBikeDrive), 0x6D05E0);
   const bool c = HookCall(0x4F041A, reinterpret_cast<void*>(&CalcHook), reinterpret_cast<void**>(&g_origCalc), 0x4EFA10);
   Log("hooks: drive %s, bikes %s, volume %s", d ? "on" : "FAILED", b ? "on" : "FAILED", c ? "on" : "FAILED");
+  g_flamesOn = GetPrivateProfileIntW(L"RenewedEngine", L"ExhaustFlames", 1, g_ini) != 0;
+  g_telOn = GetPrivateProfileIntW(L"RenewedEngine", L"Telemetry", 0, g_ini) != 0;
+  if (g_telOn) {
+    g_telKey = int(IniNum(L"RenewedEngine", L"TelemetryKey", 0x76, 0, 255));  // F7
+    g_telScale = float(IniNum(L"RenewedEngine", L"TelemetryScale", 1.0, 0.5, 2.0));
+    const bool h = HookCall(0x53E4FF, reinterpret_cast<void*>(&HudHook), reinterpret_cast<void**>(&g_origHud), 0x58FAE0);
+    if (!h) g_telOn = false;
+    Log("telemetry panel %s (key 0x%02X, scale %.2f)", h ? "on" : "FAILED", g_telKey, g_telScale);
+  }
   if (!d) return;
 
   re::AudioHooks h;

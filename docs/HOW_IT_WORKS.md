@@ -78,6 +78,12 @@ which matches the web version line by line). No samples are used:
   charge (more fuel than that burns as several pops or a flame), and its loudness grows with its energy to the power
   0.6, so small overrun pops stay below a real bang. `afterfire.overlap` sets how much burnt gas the cam overlap
   leaves in a closed-throttle charge (slow, late burns): the race V8 uses 0.6.
+  A rotary is its own case: its three faces do all the strokes at once, so each face's intake opens while the face
+  ahead still exhausts (strong dilution on a closed throttle); its chamber is long, thin and moving, so the flame
+  never reaches the trailing end and 5-13 % of the mixture is quenched unburnt, and the exhaust port opens while that
+  end still burns (hot, burning gas leaves with it); its oil pump meters oil into the chambers, fuel cut or not. On
+  the overrun about a third of its fuelled faces misfire, and their charge goes out into a manifold the burning faces
+  keep lit: the rotary crackles on a lift.
 - **The turbo.** `src/synth/turbo.cpp` simulates the turbo instead of drawing a whistle from a curve. The turbine is
   driven by the exhaust's flow and temperature (the spouting speed of its expansion), its back pressure set once at
   load so the boost reaches ~90 % of the target at the engine's spool rpm. The compressor's flow follows a
@@ -87,18 +93,24 @@ which matches the web version line by line). No samples are used:
   pedal (cruising, the gate stands open; a diesel's follows the fuel, so off the fuel the turbo winds down). The relief
   valve is a sprung piston between the charge and the manifold that bounces on its seat; the manifold's vacuum holds it
   open on a lift, so it vents what the spinning wheel still pumps, the hiss falling with the wheel (`atmo`: to the air,
-  the "pshhh"; `recirc`: back to the inlet, muffled). Its jet leaves through the thin ring under the piston (a bright
-  hiss) and the valve's mouth (the body); a jet's noise power grows with about the seventh power of its speed, so the
-  first burst is the loud "psh" and the tail darkens and fades as the wheel runs down; the valve snapping open adds
+  the "pshhh"; `recirc`: back to the inlet, muffled). Its jet follows the valve-noise laws: power with the 8th power
+  of the jet's Mach number, a spectrum peaking at a Strouhal number of ~0.2 (f = 0.2 U / D). While the piston opens
+  the jet leaves through the thin ring under it (a bright "ts"); once it is up, the port's jet takes over, and its
+  pitch falls with its speed, so the first burst is the loud, bright "psh" and the tail darkens and fades as the
+  wheel runs down; above ~0.9 bar the jet is choked and its shock cells add a crackle; the valve snapping open adds
   the "p". With no valve (`none`) the charge surges back through the wheel:
   the duct (filter to charge pipes, ~1.6 m) and the charge piping set the cycle, 10-15 Hz, and the rotor's inertia
   (1.4e-4 kg·m² at a 46 mm inducer: the nickel-alloy turbine wheel weighs far more than the compressor's) how long it
   lasts (~3 s); each reversal's noise is its energy, the wheel's speed squared, so it only fades as the revs fall; the gate's spring keeps it shut on a lift, so the turbine still turns the wheel. Each
-  reversal is a soft puff (~8 ms rise, ~30 ms fall) of air hissing back through the wheel over the inlet pipe's
-  quarter-wave ring: the "stu-tu-tu", matched on three recordings (period, puff shape, spectrum). Twin turbos share the
+  reversal is a "tsu": the flow collapsing at once sends a pressure step up the inlet (the "t", a 4 ms burst of
+  highs as loud as the forward flow it stopped), then the air rushes back through the wheel (the "su", a hiss growing
+  with the backflow's speed squared, 2 ms rise, 10 ms release), both ringing four modes of the inlet duct that give
+  it its pitch, with a breath of the refill flow ~14 dB under it: the "stu-tu-tu", matched on three recordings
+  (rate, depth, pulse shape, spectrum). Twin turbos share the
   flow; the rotary's sequential second turbo is pre-spun by its exhaust valve and its outlet opens once it has caught
-  up. The sound comes from that state: the inlet's whoosh rising with the wheel, an airy whistle from the leak over the
-  blade tips (about half the blade passing), the blade-pass tones riding on the flow's turbulence and softened by the
+  up. The sound comes from that state: the turbo's whistle at the shaft's own frequency and its second order (the
+  rotor's unbalance, louder under load), the inlet's whoosh rising with the wheel, the leak over the
+  blade tips (a broad hump under the blade passing), the blade-pass tones riding on the flow's turbulence and softened by the
   inlet pipe, the airbox and the bonnet, faint buzz-saw orders when the tips pass the speed of sound, the stall and
   surge noise, the inlet's thumps, the relief valve's jet, and on the exhaust side the turbine whine and the
   wastegate's flow.
@@ -164,12 +176,20 @@ RenewedEngine replaces **only the player's gear choice and thrust factor**:
     few percent. The shifts slide the revs from one gear to the next while the push only sags. The lock-up clutch
     of the 80s-90s automatics couples the engine in the top gears when cruising and opens under heavy throttle.
   - **manual, shifted for you**: lift (the throttle closes), clutch in (the engine is free and loses revs at the rate
-    its inertia allows: about 5000 rpm/s for a light four, 600 for a truck), next gear, clutch out (the engine is
-    dragged to the new gear's revs). A sporty driver blips the throttle on the way down. A slipping clutch at a
+    its flywheel allows, see below), next gear, clutch out (the engine is dragged to the new gear's revs). A sporty driver blips the throttle on the way down. A slipping clutch at a
     launch.
   - **dual clutch**: the clutches hand over in about 0.15 s. Going up under power the ignition is cut with the
     throttle open (flat shift). Going down, a blip.
   - a **style** (calm, normal, sporty, truck) sets the shift points and the shift times.
+- **The engine on its own** (clutch in, neutral at a standstill, wheels in the air, a lift while the clutch or the
+  converter slips): it slows by its friction (0.6 bar plus a rise with the revs, more for small cylinders and
+  diesels) and, throttle shut, its pumping against the manifold's vacuum, over its flywheel. The flywheel is
+  `engineInertia`, at least what a street car of that size has (0.05 + 0.045 kg m² per litre, 60 % for a race
+  engine, a diesel's 0.1 per litre), a converter's impeller adds a quarter. The fuel system holds the revs up: a
+  modern ECU's dashpot and idle air (`ecu` 0.6, `soft` 0.5, a diesel's governor 0.6), an old carburettor less
+  (`hard` 0.8), a race engine not at all; near idle the idle control lands them softly. From the limiter to idle:
+  about 3.5 s for a Sultan or an Infernus, 2.2 s for a Sabre or a PCJ-600, 1.9 s for a tuned Elegy, 1 s for the
+  Monster.
 - **Thrust** (only with `VanillaDriving=0`; by default the game's push is left whole and the gearbox only makes the
   sound, as for traffic): game thrust × (torque(rpm) × boost × real ratio) / (the game's per-gear factor), with one scale factor
   per car. That factor is set so a full-throttle run lasts as long as with the game's gearbox, which keeps the
@@ -188,6 +208,38 @@ parts. `CVehicle::GetReplacementUpgrade(slot)` (0x6D3A50) returns the model of t
 the plugin looks at the player's car. If the part changed, it switches to the profile built for that exhaust line.
 All the exhaust lines of a car are built when you get into it, so there is no gap when it gets tuned. Idle synths go
 to the pool (see Traffic). Traffic cars always use their stock line.
+
+## Weather and exhaust flames
+
+The game has no temperature or humidity, so they come from its weather (`CWeather` old and new type, their
+interpolation, the rain, the wind and its direction) and its clock. Each weather type belongs to a region and has an
+afternoon peak, a day-night swing and a relative humidity (Las Venturas 38 C and 15 % on an extra sunny day, the San
+Fierro fog 14 C and 97 %); the air is coolest before dawn, rain takes 3 C off and wets it. The air flowing over the
+car is its own speed against the wind. The synth's thermal model uses them: the intake air and its density (humid
+air holds less oxygen; the combustion pressure follows the density, 1 at 40 C in the intake), the radiator and the
+intercooler (more cooling in the rain), the exhaust line (the spray from the wheels in the rain).
+
+A bang at the tip, or past the last muffler and catalytic converter, comes out as a flame: the audio thread counts
+them per voice, `AudioPush` hands them to the game thread, which plays the game's muzzle flash (`gunflash`) at the
+exhaust, as `Fx_c::TriggerGunshot` does without an entity, where the game's own exhaust smoke comes out
+(`CVehicle::AddExhaustParticles` 0x6DE240: the model's exhaust dummy as it is, mirrored for a double exhaust, handling
+flag 0x2000), not where the sound is placed (`exhaustAt` moves only the sound).
+
+## Telemetry (`src/telemetry.cpp`)
+
+With `Telemetry=1` a panel over the HUD shows what the engine simulates for the player's car. The audio thread owns
+the synth, so the values cross threads without a lock: every 20 ms, after rendering a block of the car whose frame
+asks for it, the audio thread copies `EngineSynth::telemetry()` (revs, throttle, load, manifold pressure, limiter, fuel
+cut and ignition retard, the last charge's lambda, misfires and pops, unburnt fuel and flames in the line, the thermal
+model's temperatures, the turbo's shaft speed, boost, wastegate, relief valve and surge flow) into a snapshot guarded
+by a sequence counter. The game thread reads it in `CHud::Draw` (call at 0x53E4FF, chained if another mod hooked it)
+and gives up on a torn read rather than wait; a snapshot older than 0.5 s or of another car is not drawn. The
+gearbox's values (gear, speed, torque, lock-up) come from the game thread itself. The exhaust temperatures shown
+are what a gauge reads, not the gas at the valve (which changes within a few cycles): an EGT probe at the turbine
+inlet or the manifold's collector, a 6 mm sheathed thermocouple whose time constant grows as the flow falls
+(1.5 s at full flow, up to 10 s at idle), and the metal of the manifold, the turbine housing, the mid pipe and the
+catalytic converter. The text is the game's own font
+(`CFont`), on a `CSprite2d::DrawRect` panel.
 
 ## Renewed120 compatibility
 
@@ -209,6 +261,11 @@ the frame rate.
 | `tHandlingData` → `cTransmission` (gears, count +0x4A, flags +0x4C, top speed +0x58) | +0x2C |
 | `CAEVehicleAudioEntity`: 12 engine sounds {index, CAESound*} | +0xE4 |
 | `CTimer::ms_fTimeStep` | 0xB7CB5C |
+| `CHud::Draw`, called by `Render2dStuff` | 0x58FAE0, call at 0x53E4FF |
+| `CWeather`: OldWeatherType, NewWeatherType (int16), InterpolationValue, Rain, Wind (float), WindDir (CVector) | 0xC81320, 0xC8131C, 0xC8130C, 0xC81324, 0xC812F0, 0xC813E0 |
+| `CClock`: hours, minutes | 0xB70153, 0xB70152 |
+| Effects: `FxManager_c` (g_fxMan) / `Fx_c` (g_fx); `FxRwMatrixCreate`, `FxRwMatrixDestroy`, `CreateFxSystem`; `Fx_c::CreateMatFromVec`; `FxSystem_c::CopyParentMatrix`, `PlayAndKill` | 0xA9AE80 / 0xA9AE00; 0x4A9440, 0x4A9460, 0x4A9BE0; 0x49E950; 0x4AA890, 0x4AA3D0 |
+| `CFont`: `PrintString`, `SetScale`, `SetColor`, `SetOrientation`, `SetFontStyle` / `CSprite2d::DrawRect` | 0x71A700, 0x719380, 0x719430, 0x719610, 0x719490 / 0x727B60 |
 | `TheCamera` (matrix +0x14; active cam +0x59; cams from +0x174, 0x238 each, mode +0xC) | 0xB6F028 |
 | `AEAudioHardware` (SFX volume +0x414, fader +0x418) | 0xB5F8B8 |
 | `CVehicleModelInfo` vehicle structure (dummies: 6 exhaust, 7 engine) | +0x5C |

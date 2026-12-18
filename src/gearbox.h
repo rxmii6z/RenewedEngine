@@ -33,7 +33,15 @@ struct GearboxSpec {
   int lockupGear = 0;          // converter: the lock-up clutch works from this gear up (0 = none)
   double upLight = 0.36, upFull = 0.92;  // up-shift rpm at light and at full throttle, share of the redline
   bool blip = false;           // driver: a throttle blip to match the revs on the way down
-  double revDrop = 3000;       // rpm/s the engine loses with the clutch in (its inertia)
+  // the engine on its own (clutch in, neutral, wheels in the air, a slipping clutch or converter after a lift): it
+  // slows by its friction and pumping against its flywheel (freeFall)
+  double inertia = 0.15;       // kg m2: crank, flywheel (and the converter's impeller)
+  double displacement = 2;     // L
+  bool diesel = false;         // no throttle: little pumping loss
+  bool twoStroke = false;      // a power stroke every turn: its losses count twice per litre
+  int cylinders = 4;           // small cylinders rub more per litre
+  double hang = 1;             // the fuel system's share of the fall: an ECU's dashpot holds the revs up (< 1)
+  double revDrop = 0;          // rpm/s at 4000 rpm (reported: freeFall's scale)
   std::vector<std::array<double, 2>> torque;  // rpm, Nm (full load, full boost)
   bool turbo = false;
   double spoolStart = 2500, spoolRange = 2000, boostBar = 0.7;
@@ -88,6 +96,8 @@ class Gearbox {
  public:
   void setSpec(const GearboxSpec& s);
   const GearboxSpec& spec() const { return s_; }
+  /** rpm/s the engine loses on its own at this rpm, throttle shut */
+  double freeFallAt(double rpm) const { return freeFall(rpm, 0); }
   /** gearing and push scale for the game's gearbox; fdOverride > 0 forces the final drive scale;
       limiterAtTop: top gear reaches the limiter just below the game's top speed (else: same full-throttle shift
       speeds as the game); gamePush: the game pushes the car (traffic, or VanillaDriving), so nothing holds it under the
@@ -111,6 +121,7 @@ class Gearbox {
   double steadyBoost(double rpm, double gas) const;
   double ourForce(int g, double rpm) const;  // steady state, in units of the game's top-gear factor
   double coupled(int g, double v, double gas) const;  // engine rpm driven by the wheels in gear g
+  double freeFall(double rpm, double thr) const;      // rpm/s the engine loses on its own
   GearboxSpec s_;
   GameGears game_;
   double fd_ = 4, forceK_ = 1, tmax_ = 1;

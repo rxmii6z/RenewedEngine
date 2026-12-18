@@ -187,7 +187,10 @@ sounds realistic too.
   mostly the inlet's whoosh and an airy tip whistle around 5 kHz (the pure blade tones softened, the shaft's low
   orders nearly gone), the relief valve stays open on a lift and hisses for ~0.5 s, and the boost follows the pedal
   (no part-throttle surge). Valves: none on the Sultan and the Elegy/Jester (stu-tu-tu), atmo on the Uranus,
-  ZR-350 and the supercars (pshhh), recirc on the Euros/Alpha, none on the diesels.
+  ZR-350 and the supercars (pshhh), recirc on the Euros/Alpha, none on the diesels. Offline (`RE_TBLOG`
+  for its state, `RE_TURBOLEGACY` for the old sound): steady boost on target in the pulls, the shaft spinning down
+  over ~1 s on a lift, surge flutter with no valve, diesels winding down off the fuel; the turbo's level within ±3 dB
+  of the old one by engine; +0.3-0.7 % of a core.
 - **A real "stu-tu-tu".** In game the surge "rattled like plastic": sharp clicks at ~25 Hz for one second. Matched on
   three recordings of a flutter (10-14 Hz, 2-4 s, a soft puff of hiss over a 200-500 Hz body each cycle): a longer
   duct (1.6 m) and piping (12 litres on the Sultan and Elegy) slow the cycle to 10-15 Hz; a heavier rotor
@@ -227,7 +230,77 @@ sounds realistic too.
   20 m): a ceiling and walls on most sides make a tunnel (a bridge has no walls, a street no ceiling). There the
   walls' first reflections (delays from the walls' distance) and a 1.6 s dark tail are added, outside and, muffled,
   in the car; eased over 0.4 s driving in or out. Kept mild: +1 to +3 dB on a steady engine. Offline:
-  `RE_TUNNEL=<walls, m>`. Offline (`RE_TBLOG`
-  for its state, `RE_TURBOLEGACY` for the old sound): steady boost on target in the pulls, the shaft spinning down
-  over ~1 s on a lift, surge flutter with no valve, diesels winding down off the fuel; the turbo's level within ±3 dB
-  of the old one by engine; +0.3-0.7 % of a core.
+  `RE_TUNNEL=<walls, m>`.
+- **Tuning exhausts are decat.** Every tuning line (Transfender, Wheel Arch Angels, Loco Low) drops the catalytic
+  converter and the resonator and keeps only the final muffler (`drop: "premuffler"`). The unburnt fuel no longer burns
+  in the cat: an ignition-cut car bangs on the limiter (the Elegy's Alien: 43 big pops in the offline run, now ~400,
+  all on the limiter; none more on a lift with a fuel cut), and the lines are 1.5 to 2.5 dB louder.
+- **A better "stu-tu-tu" and "pshhh".** In game both were "not great"; only the spool was fine. Measured against the
+  three flutter recordings, the surge had the right rate (12 Hz) and spectrum but no shape: its hiss followed the
+  backflow linearly with a 30 ms release, so reversal and refill differed by 5 dB (9-14 dB recorded) and every pulse
+  was a block. Now each reversal is a "t" (the flow collapsing: a 4 ms burst of highs, as loud as the forward flow it
+  stopped) and a "su" (the backflow's hiss, which grows with its speed squared, 2 ms rise, 10 ms release), both through
+  four modes of the inlet duct (~430, 1650, 4200, 6700 Hz, lower on a bigger turbo, each wheel its own) that give the
+  "tu" its pitch, with a breath of the refill ~14 dB under it. Offline on the Sultan: depth 12 dB, rise 17 ms / fall
+  29 ms (recorded ~14 / ~28), 1.2 dB less per pulse (0.8-1.4). The relief valve's jet follows the valve-noise laws
+  (power with the 8th power of the jet's Mach number, peak at a Strouhal number of 0.2): the bright ring hiss while
+  the piston opens, then the port's jet, whose pitch falls with its speed (centroid 6.4 kHz at the burst, 4 then
+  3.1 kHz in the tail), and the crackle of a choked jet above ~0.9 bar (shock cells, beta^4). The tail is 4.7 dB
+  louder, now over the engine on the overrun; the burst is soft-limited (peaks under 0.86). Offline: `RE_TURBOONLY=1`
+  renders the turbo alone.
+- **A turbo that whistles like one.** Still "not a real turbo" in game, spooling or letting go. Offline the turbo sat
+  14-18 dB under the engine on boost, and its only tone was the blade passing at 10-15 kHz (the rest a hiss). Its
+  sound is now built on the four parts the turbocharger noise literature names: the **synchronous whistle** at the
+  shaft's own frequency and its second order (the rotor's unbalance, a force with the speed squared: 0.5-2.4 kHz on
+  the Sultan, lower on a bigger turbo), louder under load, its pitch wandering a few tenths of a percent with the
+  gas pulses; the **whoosh** of the inlet (1-4 kHz); the **tip clearance noise**, a broad hump at 3-6.5 kHz under the
+  blade passing; and the blade passing itself, airy and high. Spooling, the whistle rises with the shaft; on a lift it
+  falls as the wheel runs down, under the "pshhh", or chopped by the surge's reversals into the "stu-tu-tu". On
+  boost the turbo is now ~9 dB under the engine (whistle -11, whoosh -14, tip noise -16 dB); peaks stay under 0.9 on
+  the 11 turbo engines, same CPU cost.
+- **A rotary that crackles.** The ZR-350 made no pop at all (0 in every offline run): its combustion burnt like a
+  piston engine's. A rotary's faces do all the strokes at once, and that is now in the afterfire: the long, thin,
+  moving chamber leaves 5-13 % of the mixture unburnt at its trailing end, the exhaust port opens while that end still
+  burns (hotter gas, a flame carried into the manifold), each face's intake opens on the exhaust of the face ahead
+  (dilution 1.0), the oil pump adds a little unburnt oil, and on the overrun a third of the fuelled faces misfire.
+  Its ECU now fuels 60 % of the overrun cycles (`overrunFuel` 0.6, was 0.1). Offline: ~14 pops a second for the first
+  second of a lift, down to ~3000 rpm (25 per lift, 35 with a Transfender exhaust), 168 in the city run (was 0), a
+  rare one at idle; none on the limiter (its ECU cuts the fuel). Other engines unchanged.
+- **Telemetry.** `Telemetry=1` in the ini shows a panel while you drive a synthesized car: what the engine simulates
+  (revs, throttle and load, manifold pressure, limiter, fuel cut and ignition retard, lambda, misfires, pops, unburnt
+  fuel and flames in the line), the thermal model (intake air, water, oil, gas at the port, mid-line and tip, the
+  wall, the catalytic converter), the turbo (shaft rpm, boost against its target, wastegate, relief valve, surge) and
+  the gearbox (gear, speed, torque, lock-up). F7 hides it. The audio thread publishes a snapshot every 20 ms that the
+  game thread reads without waiting.
+- **A turbine housing that gets hot.** The telemetry showed the exhaust temperatures jumping hundreds of degrees in
+  half a second: the panel showed the gas at the valve, which does change within a few cycles. It now shows what a
+  gauge reads, an EGT probe with its own thermal mass (850 -> 390 C in 0.5 s became 533 -> 401 C over 6 s on a lift)
+  and the metal (manifold, turbine housing, pipe, catalytic converter). It also showed a real fault: the Sultan's
+  turbine housing sat under 100 C after minutes of driving (13 kg of cast iron, heated through a pipe's surface,
+  cooled like a pipe under the car). Its mass now follows its size (~4.5 kg for a 46 mm inducer), the volute and the
+  wheel give it 12 times a pipe's hot surface, and it sits in the engine bay: 290 C at a hot idle, about +9 C a
+  second at full throttle. Peaks unchanged on the 11 turbo engines (0.91 at most).
+- **The monster trucks' own engine.** They shared the Bloodring Banger's `v8-blown`. They now have `v8-monster`: a
+  9 L methanol big-block under a big Roots blower, mechanical injection that keeps feeding on the overrun, a 1300 rpm
+  lumpy idle, eight open zoomies pointing up, a two-speed automatic and an ignition-cut limiter that bangs. A gearbox
+  fault showed up with it: a converter automatic's shift point ignored the converter's slip, so a box with a high
+  shift point sat on the limiter before shifting (the monster trucks in first, up to 66 km/h). The engine's own revs
+  now also call the up-shift. Offline the pull stays under 0.84; the limiter's bangs (a burnout against the brake,
+  top speed on the limiter) reach the soft clip, as the old engine did.
+- **Temperature that the sound follows.** Checked offline (`RE_WARM=0` / `1`): from a cold to a hot engine the
+  exhaust's resonances rise x1.17 (Sultan, Admiral) to x1.31 (ZR-350), the speed of sound in each pipe following its
+  gas. The pops' own line had no thermal mass: its walls heated in 2.5-6.5 s and cooled in 5-10 s. They now take
+  20-50 s and 40-80 s (a 1.5 mm steel pipe), with the same equilibrium, so the bangs depend on the last minute of
+  driving; a cold start also cools that line (ZR-350 lift: 6 bangs cold, 18 hot).
+- **Weather, and flames.** The game's weather, clock, rain and wind now set the air the engines breathe: its
+  temperature and humidity (from the weather type, its region and the hour), the rain on the radiator, the
+  intercooler and the line, the wind in the cooling airflow; the combustion pressure follows the air's density
+  (offline, a desert afternoon against San Fierro's rain: -0.5 dB, a brighter tone, 74 against 40 C in the intake).
+  The telemetry shows them. A bang at the tip or past the last muffler spits the game's muzzle flash out of the
+  exhaust (`ExhaustFlames`): the open pipes and the decat tuning lines, not a stock car's muffler. The monster
+  trucks bang far less (970 -> 129 in the city run: `overlap` 0.65, `overrunFuel` 0.15).
+- **A flywheel for each engine.** The free engine (clutch in, neutral, wheels in the air, a lift with the clutch or
+  the converter slipping) used to fall at one rate for every car (5000 rpm/s in neutral): it now slows by its own
+  friction and pumping over its own flywheel, held up by its fuel system (a modern ECU's dashpot, a carburettor's
+  shut throttle, a race engine's nothing). Limiter to idle: Sultan 3.7 s, Infernus 3.6 s, Admiral 3.0 s, Sabre
+  2.2 s, Elegy 1.9 s, Monster 1.0 s (it was about 1.3 s for all).

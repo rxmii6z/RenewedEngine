@@ -52,6 +52,7 @@ void Turbo::init(const TurboSpec& s, double sr, uint32_t seed) {
   extGate_ = s_.gate == "external";
   const double per = s_.dispL / n_;
   const double ind = std::max(30.0, std::min(100.0, s_.inducerMm > 0 ? s_.inducerMm : 46 * std::sqrt(per / 2) * (s_.diesel ? 1.08 : 1)));
+  indMm_ = ind;
   vB = (s_.pipingL > 0 ? s_.pipingL : 3 + 2.5 * s_.dispL) / 1000;
   // the compressor is matched to the engine: its design flow is the engine at the redline and full boost
   const double pbMax = kP0 + s_.boostBar * 1e5;
@@ -76,12 +77,14 @@ void Turbo::init(const TurboSpec& s, double sr, uint32_t seed) {
     }
   }
   bovA.set(2500, 1.2, sr_);
+  bovA2.set(5000, 0.8, sr_);
+  bovS.set(5000, 1.5, sr_);
   bovB.set(5500, 0.9, sr_);
   bovC.set(7000, 0.7, sr_);
   popA_ = 1 - std::exp(-2 * kPi * 300 / sr_);
   hoodA_ = 1 - std::exp(-2 * kPi * 7000 / sr_);
-  surgeAtk_ = 1 - std::exp(-1 / (0.008 * sr_));
-  surgeRel_ = 1 - std::exp(-1 / (0.03 * sr_));
+  surgeAtk_ = 1 - std::exp(-1 / (0.002 * sr_));
+  surgeRel_ = 1 - std::exp(-1 / (0.01 * sr_));
   chuffA_ = 1 - std::exp(-2 * kPi * 150 / sr_);
   jitA_ = 1 - std::exp(-2 * kPi * 120 / sr_);
   gateF.set(extGate_ ? 3200 : 2200, extGate_ ? 1.0 : 0.8, sr_);
@@ -92,7 +95,20 @@ void Turbo::init(const TurboSpec& s, double sr, uint32_t seed) {
     u.surge.set(3000, 0.5, sr_);
     u.surgeBody.set(343 / (4 * (0.1 + 0.0015 * ind)), 2.5, sr_);
     u.tip.set(4000, 2.5, sr_);
+    u.tick.set(6500, 0.6, sr_);
   }
+  // the inlet duct's modes (filter box, hose, bends: never a clean series), which give a surge's "tu" its pitch; a
+  // bigger turbo has bigger ducts, so lower modes
+  {
+    static const double f0[4] = {430, 1650, 4200, 6700}, q[4] = {5, 6, 7, 7}, w[4] = {1.0, 0.55, 0.55, 0.4};
+    const double kd = std::pow(46 / ind, 0.3);
+    for (Unit& u : u_)
+      for (int k = 0; k < 4; k++) {
+        u.duct[k].set(f0[k] * kd * (1 + 0.1 * rnd()), q[k], sr_);
+        u.ductW[k] = w[k] / q[k];  // (the band-pass peaks at its Q: unity at the mode)
+      }
+  }
+  tickDecay_ = std::exp(-1 / (0.004 * sr_));
   // the turbine housing's size (its A/R: how much back pressure a given flow builds, so how hard the gas spins the
   // wheel): full throttle at spoolRpm makes ~90 % of the target boost
   double lo = 0.05, hi = 40;
@@ -120,6 +136,8 @@ void Turbo::reset() {
     u.share = s_.sequential ? (i ? 0 : 1) : 1.0 / n_;
     u.zr = 1; u.zi = 0; u.whinePh = 0;
     u.chuff = u.mt = u.mwg = u.c0 = u.loadT = u.buzz = 0;
+    u.fwdPk = u.tickA = u.tickEnv = u.surgeEnv = u.surging = 0;
+    u.armed = true;
     u.tip.ic1 = u.tip.ic2 = u.rush.ic1 = u.rush.ic2 = u.stall.ic1 = u.stall.ic2 = 0;
   }
   bovA.ic1 = bovA.ic2 = bovB.ic1 = bovB.ic2 = gateF.ic1 = gateF.ic2 = recLp.ic1 = recLp.ic2 = 0;
@@ -238,16 +256,39 @@ void Turbo::control(double dt, bool sound) {
       u.rush.set(400 + 2600 * un, 0.9, sr_);
       // (a reversal's noise is its energy: the flow pushed back against the pressure the wheel can still hold, so it
       // falls with the wheel's speed squared and a slow wheel's surges are only breaths)
-      u.surgeA = std::min(2.0, 3 * std::max(0.0, -u.mc) / u.mPk) * 2.2 * un * un;
-      u.stallA = (clamp01(1 - u.mc / (0.7 * pk)) + 2 * std::max(0.0, -u.mc) / u.mPk) * un * un;
+      // (the air rushing back is a jet through the blades: its noise grows far faster than its flow, so a reversal
+      // is loud and short and the refill between two is quiet)
+      const double rv = std::min(2.0, 3 * std::max(0.0, -u.mc) / u.mPk);
+      // (between two reversals the wheel refills the pipes at a high flow near its stall: a breath ~14 dB under them)
+      u.surging *= 1 - std::min(1.0, dt / 0.25);
+      u.surgeA = std::max(0.5 * rv * rv, 0.32 * u.surging) * 2.2 * un * un;
+      u.stallA = clamp01(1 - u.mc / (0.7 * pk)) * un * un;
+      // the "t" of each reversal: the flow collapsing at once sends a pressure step up the inlet, as loud as the
+      // forward flow it stopped and the pressure the wheel held
+      if (u.mc > 0) u.fwdPk = std::max(u.fwdPk, u.mc / u.mPk);
+      if (u.armed && u.mc < -0.05 * u.mPk) {
+        u.tickA = std::min(1.5, u.fwdPk) * un * un;
+        u.surging = 1;
+        u.armed = false;
+        u.fwdPk = 0;
+      } else if (!u.armed && u.mc > 0.3 * u.mPk) u.armed = true;
       u.chuff = (u.mc - u.mcPrev) / dt * std::min(1.0, 2 * un * un);  // (the pressure behind it: the wheel's speed squared)
-      const double fs = u.w / (2 * kPi);
+      // (the shaft never spins quite evenly: the gas pulses and the bearings' oil film make it wander a few tenths of
+      // a percent, so its tones are never pure)
+      u.fm += (rnd() - u.fm) * std::min(1.0, dt / 0.03);
+      const double fs = u.w / (2 * kPi) * (1 + 0.004 * u.fm);
       u.rc = std::cos(2 * kPi * fs / sr_);
       u.rs = std::sin(2 * kPi * fs / sr_);
       const double m = std::sqrt(u.zr * u.zr + u.zi * u.zi);
       if (m > 0) { u.zr /= m; u.zi /= m; }
-      u.tip.set(std::max(300.0, std::min(9000.0, 0.45 * s_.bladesFull * fs)), 7, sr_);
+      // tip clearance noise: a broad hump under the blade passing (~3-5.5 kHz on a car's turbo), with the load
+      u.tip.set(std::max(2500.0, std::min(6500.0, 0.4 * s_.bladesFull * fs)), 1.4, sr_);
+      u.tcnA = std::pow(un, 2.5) * (0.3 + 0.7 * u.loadT);
       u.toneA = std::pow(un, 2.2) * (0.25 + 0.75 * u.loadT);
+      // the turbo's whistle: the shaft's own frequency (0.5-2.5 kHz on a car's turbo) and its second order, from the
+      // rotor's residual unbalance (a force with the speed squared) and the pulsing of the wheel's flow; it carries out
+      // of the inlet more under load, and a surge's reversals chop it
+      u.syncA = un * un * (0.3 + 0.7 * u.loadT);
       u.whineA = un * un * std::min(1.5, u.mt / mDesign);
       u.gateA = std::min(1.5, u.mwg / mDesign) * std::pow(u.c0 / 500, 2);
     }
@@ -263,15 +304,31 @@ void Turbo::control(double dt, bool sound) {
     // higher as it barely opens) and then the valve's mouth (~25 mm: the body of the "shhh"); a jet's noise power
     // grows with about the seventh power of its speed (Lighthill: the eighth, for a free jet), so the first burst, at full charge, is far the loudest and the
     // tail darkens and fades as the charge and the wheel run down; the valve snapping open is the "p"
+    // (once the piston is fully up, the ring is wider than the port and the port's jet takes over: the bright "ts"
+    // of the opening becomes the "shhh", whose pitch falls with the jet's speed: a jet's noise peaks at a Strouhal
+    // number of ~0.2, f = 0.2 U / D)
+    const double dMouth = atmo_ ? 0.03 : 0.028;
     if (bovX > 0.002) {
       const double gap = 0.007 * std::max(0.15, bovX);
-      bovA.set(std::max(600.0, 0.2 * bovUj / 0.025), 0.7, sr_);
+      bovA.set(std::max(500.0, 0.2 * bovUj / dMouth), 0.8, sr_);
+      bovA2.set(std::max(1200.0, 0.5 * bovUj / dMouth), 0.7, sr_);
       bovB.set(std::min(13000.0, std::max(1500.0, 0.2 * bovUj / gap)), 0.9, sr_);
       bovC.set(std::min(15000.0, std::max(2500.0, 0.32 * bovUj / gap)), 0.7, sr_);
     }
     const double uj = bovUj / 300;
     bovK_ = std::sqrt(std::min(1.5, mBov / (0.3 * mDesign))) * std::pow(std::min(1.0, uj), 3.5);
+    bovK_ /= 1 + bovK_ / 0.5;  // (a mix choice: the burst kept under the saturation, the tail heard over the engine)
     bovBright_ = std::min(1.2, uj);
+    bovGap_ = 0.3 + 0.7 * (1 - bovX) * (1 - bovX);
+    // above ~0.9 bar the jet is choked: shock cells in it add a hard, crackling noise (its power grows with
+    // beta^4, beta^2 = Mj^2 - 1), peaking near 0.7 U / (L (1 + 0.7 M)), the cells ~1.1 beta D long
+    {
+      const double pr = (kP0 + std::max(0.0, pb_ - kP0)) / kP0;
+      const double mj2 = 5 * (std::pow(pr, 0.2857) - 1);
+      const double beta = std::sqrt(std::max(0.0, mj2 - 1));
+      bovShock_ = std::min(1.0, 6 * beta * beta);
+      if (beta > 0.05) bovS.set(std::min(12000.0, 0.7 * 320 / (1.1 * std::max(0.25, beta) * dMouth * 1.7)), 1.5, sr_);
+    }
     bovPop_ = (mBov - mBovPrev_) / dt;
     mBovPrev_ = mBov;
   }
@@ -306,19 +363,29 @@ void Turbo::sample(double& inSide, double& exSide) {
     u.hood1 += (hi - u.hood1) * hoodA_;
     u.hood2 += (u.hood1 - u.hood2) * hoodA_;
     in += u.hood2;
-    // the leak over the blade tips: a rotating disturbance at about half the blade passing, a narrow airy whistle
-    // under the tones (the spool's "fwiii")
-    in += 0.011 * u.toneA * u.tip.tick(rnd()) * testK[1];
+    // the whistle (see control), then the leak over the blade tips: a broad hump under the blade passing
+    {
+      const double s1 = zi, s2 = 2 * zr * zi, s3 = zi * (3 - 4 * zi * zi);
+      in += 0.03 * u.syncA * (s1 + 0.45 * s2 + 0.12 * s3) * (1 + 4 * u.jit) * testK[0];
+    }
+    in += 0.06 * u.tcnA * u.tip.tick(rnd()) * testK[1];
     // the inlet's rush (the spool's whoosh, rising with the wheel), the stalled wheel's churn, and the surge: the
     // charge pushed back through the spinning wheel, a burst of air at every reversal ("stu-tu-tu")
-    in += 0.05 * u.rushA * u.rush.tick(rnd()) * testK[2];
-    in += 0.06 * u.stallA * u.stall.tick(rnd()) * testK[3];
-    // (each reversal is a soft puff, not a click: the flow takes ~10 ms to turn, ~30 ms to die away; the air rushing
-    // back through the wheel hisses, and the inlet pipe rings under it at its quarter wave)
+    in += 0.09 * u.rushA * u.rush.tick(rnd()) * testK[2];
+    in += 0.03 * u.stallA * u.stall.tick(rnd()) * testK[3];
+    // a surge, "tsu": the flow collapses at once (the "t": a short burst of highs) and the air rushes back through the
+    // wheel for ~30 ms (the "su": a hiss that rises in ~2 ms and dies ~10 ms after the flow turns forward again); the
+    // inlet duct rings under both at its own modes
+    if (u.tickA > 0) { u.tickEnv = std::max(u.tickEnv, u.tickA); u.tickA = 0; }
+    u.tickEnv *= tickDecay_;
     u.surgeEnv += (u.surgeA - u.surgeEnv) * (u.surgeA > u.surgeEnv ? surgeAtk_ : surgeRel_);
-    if (u.surgeEnv > 1e-4) {
-      const double e = rnd();
-      in += 0.14 * u.surgeEnv * (u.surge.tick(e) + 0.9 * u.surgeBody.tick(e)) * testK[3];
+    if (u.surgeEnv > 1e-4 || u.tickEnv > 1e-4) {
+      const double e = rnd(), t = u.tickEnv * rnd();
+      const double x = u.surgeEnv * e + 1.5 * t;
+      double duct = 0;
+      for (int k = 0; k < 4; k++) duct += u.ductW[k] * u.duct[k].tick(x);
+      const double sg = 0.06 * u.surgeEnv * (u.surge.tick(e) + 0.8 * u.surgeBody.tick(e)) + 0.5 * duct + 0.08 * u.tick.tick(t);
+      in += sg / (1 + std::fabs(sg) / 0.25) * testK[3];  // (the first reversals, at full pressure, kept under the saturation)
     }
     chuff += u.chuff;
     // turbine blade passing, heard down the exhaust
@@ -340,10 +407,14 @@ void Turbo::sample(double& inSide, double& exSide) {
   bovPopLp_ += (bovPop_ - bovPopLp_) * popA_;
   if (bovX > 0.002 && mBov > 0) {
     const double e = rnd();
-    const double j = bovK_ * (bovA.tick(e) + 0.8 * bovBright_ * bovB.tick(e) + 0.45 * bovBright_ * bovC.tick(e));
+    const double c = e * e * e;  // (a shock's noise crackles: rare strong spikes)
+    const double j = bovK_ * (bovA.tick(e) + 0.7 * bovA2.tick(e) +
+                              bovGap_ * bovBright_ * (0.8 * bovB.tick(e) + 0.45 * bovC.tick(e)) +
+                              0.5 * bovShock_ * bovS.tick(e + c));
     if (atmo_) {
       const double p = 0.002 * bovPopLp_ / mDesign;
-      in += 0.17 * j + p / (1 + std::fabs(p) / 0.05);
+      const double jc = 0.56 * j;  // (soft-limited: the noise's rare spikes kept under the saturation)
+      in += jc / (1 + std::fabs(jc) / 0.7) + p / (1 + std::fabs(p) / 0.05);
     } else {
       in += 0.1 * recLp.tick(j);
     }
