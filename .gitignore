@@ -1,0 +1,8 @@
+build/
+out/
+*.log
+*.wav
+*.csv
+*.7z
+*.zip
+.vs/

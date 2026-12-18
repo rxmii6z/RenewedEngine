@@ -1,0 +1,233 @@
+# Roadmap
+
+Goal: every car of San Andreas gets a simulated engine sound and a believable gearbox. The game's behaviour stays
+vanilla: handling, performance, traffic AI and missions. The exhaust tuning parts change the sound, and the traffic
+sounds realistic too.
+
+## Status (2026-12-15)
+
+- **Done:** the synth, the render, the gearbox, the engine catalog (engines + exhaust lines + cars), exhaust part
+  detection, the English ini and the docs.
+- **Sultan:** `i4-rally-turbo` with three exhaust lines (stock, Alien, X-Flow). Tried in game: the parts are detected
+  and switch the sound.
+- **V8s:** `v8-classic`, `v8-muscle` and `v8-sedan`, 32 cars, with their stock lines, the Transfender lines and the
+  Loco Low lines. Each car has its own line, gearbox and small engine differences. Tested offline, not tried in game
+  yet.
+- **Supercars:** `v8-supercar` (Turismo, Super GT), `v6-gt` (Bullet), `v10-sport` (Banshee), `v12-supercar`
+  (Infernus, Cheetah), `flat6-sport` (Comet). Tested offline, not tried in game yet.
+- **Everyday vehicles:** `i4-compact`, `v6-sedan`, `i6-classic`, `i6-sedan`, `i4-diesel`, `diesel-van`,
+  `i6-diesel-truck`: 57 cars, vans, pickups, trucks and buses. Tested offline, not tried in game yet.
+- **Gearboxes:** always shifted for the player (no gearbox setting in the ini, no manual mode for now), but every
+  car has its real kind of gearbox and its own way of shifting: a torque converter with or without lock-up, a manual
+  shifted by a calm, normal or sporty driver, a truck's slow box, a dual clutch.
+- **Rule for every new car:** its own `line` and `transmission` (and `set` when it differs) in `vehicles.json`. Two
+  cars must never sound the same.
+- **Every other car:** the tuners with their Wheel Arch Angels parts, the sports, truck, blown and racing V8s, the
+  luxury V12, the air-cooled flat-fours, the diesel V8, the farm machines, the tank and the small utility engines:
+  15 engines for 45 cars. Tested offline, not tried in game yet. A supercharger whine was added to the synth.
+- **Bikes:** the sport fours, the NRG-500's two-stroke V4, the scooters, the Freeway's V-twin, the Sanchez and the
+  Quad: 5 engines for 10 bikes, through a second hook (`CBike`). Tested offline, not tried in game yet.
+
+### To check in game
+
+- The V8s: the burble at idle (lumpy on the muscle cars), the soft pull of the 70s cars, the police V8.
+- Two cars with the same engine (Glendale / Oceanic / Stretch, Sabre / Buccaneer) sound different.
+- The gearboxes: the 3-speed torque converter of the 70s cars (slow, the revs flare and settle), the taxi's early
+  shifts and its lock-up when cruising, the muscle cars' manual (lift, clutch in, the revs fall, clutch out), the
+  supercars' blips going down, a truck's slow shifts, the Comet's and the Sultan's quick shifts.
+- The diesel idle: a deep chug with a clatter, no hiss. The everyday cars and the taxi sound like stock cars (muffled),
+  and every car is about as loud as the others of its kind.
+- The supercars: the Turismo's turbo howl, the Bullet's burble turning to a bark, the Banshee's side pipes, the
+  V12 scream of the Infernus against the softer Cheetah, the Comet's fan whirr.
+- Traffic-type vehicles: a V6 sedan against an inline-six, a diesel pickup's clatter, a truck's chug and turbo on
+  an 8-speed box, a bus's slow automatic.
+- The turbos: the Sultan's and the Elegy's "stu-tu-tu" on a lift (no valve), the "pshhh" of the Uranus, ZR-350 and
+  supercars (atmo valve), the muffled recirc of the Euros, a whistle that is airy rather than shrill, a diesel's
+  whistle winding down off the throttle, the Rhino's slow big turbo.
+- The sound starts a few tens of ms after getting into a car (the synth is built then): no hitch in the game.
+- The Loco Low parts on the Tornado, Blade, Savanna, Slamvan, Remington and Broadway; a Transfender part on a V8.
+- The tuning lines are louder than before (the level is set on the stock line now): Alien and X-Flow by ear again.
+- Outside view: left and right are not swapped (the camera's right axis is forward × up of its matrix); the sources
+  written to the log.
+- The volume follows the menu's SFX slider; the game's engine sound is muted (the log lists the muted sounds).
+- The new cars: the tuners and their Wheel Arch Angels parts, the ZR-350's rotary, the Hotknife's blower whine,
+  the Hotring's side pipes, the tank, the tractor, the kart.
+- Traffic: the voices (log lines `traffic car ... at ... m` and the [10 s] voices count), the cost, AI shifts
+  that hunt or sound wrong, the vanilla sound coming back when a car loses its voice.
+- The bikes: that the bike hook runs and the game's bike engine sound is muted, the NRG-500, the Faggio's CVT,
+  the Freeway's potato-potato.
+- The cockpit view (camera 16), how the shifts feel.
+
+## Plan
+
+1. **Sultan** (done, tried in game).
+2. **Synth work for the other engine families:**
+   - cross-plane V8: done with the existing `3-1x2` layout and 8 cylinders (see ENGINES.md);
+   - flat-plane V8, V10, V12 and flat-6: the same mechanism, firing orders and banks to write and check by ear;
+   - a supercharger (whine, no lag): done (`acoustics.blower`);
+   - an inline-5 and an inline-3;
+   - a diesel exhaust brake;
+   - two-stroke engines (bikes): done.
+3. **Engines**, by how often you meet the cars: `v8-classic`, `v8-muscle`, `v8-sedan` (done), `v6-sedan`,
+   `diesel-van`, `i6-diesel-truck`, `i4-compact`, then the sports cars and the rest. Each engine comes with its
+   stock line and its cars' Wheel Arch Angels and Loco Low lines.
+4. **Traffic** (done, not tried in game yet). AI cars get the synth too, on a budget:
+   - the N nearest cars (default 4) within a distance (default 50 m), a fade back to the vanilla sound beyond N or
+     the distance. Still to do: a lighter model (fewer pipes, 24 kHz) for the distant ones;
+   - AI cars have no revs: an "audio gearbox" derives the gear and revs from their speed and pedal (+0x49C), and AI
+     physics is never changed;
+   - cost budget about 1.5 to 2 % of a core per light car, all on the audio thread;
+   - check against RenewedWorld (denser traffic).
+5. **Bikes** (done offline): hook `CBike` (0x6BA63D) the same way; bike engines (inline-4, two-stroke, V-twin, singles).
+6. **Polish:** starter and shut-down, damaged engine (misfires below 400 health), nitro, cutscenes and scripted
+   driving. (Profiles are already built on demand, on a worker thread, when the player gets into a car.)
+7. **Release:** GitHub repository (public, no workflows), licence, zip with the asi, the ini and the data folder.
+
+## History
+
+- **First try in game.** The user liked the sound and found two problems. There was no rev limiter in top gear: the
+  final drive is now fitted to the game's top speed. The push did not match the engine: thrust now follows
+  torque × boost × real ratio, scaled to keep the game's run time.
+- **Second try.** The user asked for a free rev to the limiter with the handbrake held: added. Shifts sounded like a
+  US automatic, so the Sport style (dual clutch, flat shifts, blips) is now the default.
+- **Web render.** The user asked for the simulator's web audio model. The synth was already its line-by-line twin; the
+  web client's render around it (cabin and outside mixes) was ported to `src/render.cpp`.
+- **Third try.** A crash when spawning the Sultan: the model-info table was read as a pointer to the array instead of
+  the array. That is fixed, and an exception guard was added. The outside sound was unnatural (intake 37 dB below the
+  exhaust, Doppler), so the outside mix was rebuilt the GTA way: one distance for the car, no Doppler, no ground
+  reflection, and the intake raised.
+- **Open-source restructure.** The real-car profiles of the simulator were replaced by GTA-style engines in a
+  catalog (engines, exhaust lines, cars). Exhaust tuning parts now change the sound. The project is now in English,
+  with this documentation. The Sultan was remade first.
+- **Exhaust parts in game.** Fitting a part did nothing: the exhaust is a replacement part, and only
+  `GetReplacementUpgrade` (0x6D3A50) finds it. Fixed; the user confirmed the sound now changes.
+- **V8s.** `v8-classic`, `v8-muscle` and `v8-sedan` (32 cars) and the Loco Low lines. A cross-plane V8 needed no new
+  layout. The synth now sets its level on the stock line and then fits the tuning line, so a freer line is louder by
+  itself, as on a real car. Before, every line was brought back to the same level.
+- **Every car its own sound and gearbox.** The user wants each car to sound a little different and to have its own
+  gearbox. Each car now has its own changes to the stock line (`line`: pipe lengths, muffler, tips, tone), its own
+  automatic (`transmission`: torque converter, dual clutch, or a manual shifted for you) and its own gears and idle.
+  Synths are now built on demand on a worker thread, as there are too many profiles to build them all at start-up.
+- **Supercars.** Five new engines for seven cars. The Bullet got its own engine (a GT V8) instead of sharing the
+  Turismo's. The synth needed nothing new: twin turbos, individual throttles, the air-cooling fan and any cylinder
+  count were already there.
+- **Everyday vehicles.** Seven engines for 57 vehicles. Three fixes came with them: a gearbox type set by a car
+  no longer inherits the engine's other type's times; the stall rpm stays in range on slow-revving trucks; the
+  manuals use closer ratios, because the game's low top speeds made first gear end at 27 km/h. The turbo whistle got
+  a gain (`soundTone.turbo`): on the diesels it drowned the engine.
+- **Gearboxes redone, sound fixes.** The user found the diesel idle bad, the everyday cars and taxis too sporty
+  (not muffled enough), some cars too quiet, and wanted each car's gearbox to really match the car, always shifted
+  for the player. The gearbox has no modes or keys any more. A converter now couples through a real converter (creep,
+  flare, lock-up), a manual is shifted by a virtual driver (the revs fall with the clutch in at the rate the engine's
+  inertia allows), and each car has a style (calm, normal, sporty, truck) with its own shift points and times. The
+  diesel combustion stays strong at idle and its clatter is lower (the idle was a weak pulse under a hiss). The
+  everyday cars got a centre box, bigger mufflers and less rasp; every car was brought to the loudness of its class,
+  measured A-weighted against the Sultan.
+- **Fix: exhaust parts stopped working.** Getting into a car the game cannot tune (the bus) made the game's part
+  lookup fail, and the plugin then turned tuning sounds off for the whole session. Cars that are not in
+  `carmods.dat` no longer have exhaust parts, and a failed lookup only keeps the current sound.
+- **Every car.** The last 45 cars: tuners (sport fours, turbo four, rotary, twin-turbo sixes), sports, truck, blown
+  and racing V8s, luxury V12, air-cooled flat-fours, diesel V8, farm diesel, tank and small engines. The Wheel Arch
+  Angels parts of the Uranus, Jester, Elegy, Flash and Stratum are written as changes of each car's own stock line
+  (`waa-alien`, `waa-xflow`). The blown V8s needed a supercharger: `acoustics.blower`. Levels set like the others.
+- **Bikes.** A second hook on the same gearbox function, called by `CBike::ProcessControl`. Two synth additions:
+  two-stroke engines (`engineType: "2-stroke"`) and uneven firing (`acoustics.fireAt`). 5 engines for 10 bikes; the
+  scooters have a belt CVT (a converter with one ratio). The Sultan's render is unchanged, bit for bit.
+- **Traffic.** The nearest traffic cars (4 within 50 m by default, `[Traffic]` in the ini) get the synth: one voice
+  per car, each with its own synth (a pool of built synths), and a gearbox per car that only listens (gear and revs
+  from the AI's speed and pedal; its push is thrown away, AI driving stays the game's). The game's engine sound is
+  muted per car. The number of traffic voices drops while the audio thread is busy.
+- **Traffic on its path.** First test in game: only a car that had just been hit got the synth. AI cars on their path
+  are "simple" and skip the physics, gearbox call included. A scan of the vehicle pool once a frame now follows them
+  too, with the speed from how far they moved and a pedal guessed from their acceleration.
+- **Fewer pops.** In game the Blade popped all through a lift, louder than at full throttle. Offline the city run
+  gave 444 pops for the Blade, 722 for the Hotknife and 906 for the Hotring. The carburettor's overrun fuel is now
+  capped by its idle circuit, a pop burns at most 1.2 charges, its level grows as energy^0.6 instead of ^0.4, and the
+  race V8 has `overlap` 0.6. City run now: Blade 1, Voodoo 0, Hotknife 57, Hotring 27; fuel-injected engines unchanged
+  (the Sultan's render is identical). The test tool writes the pops with `RE_AFLOG=1`.
+- **Idle level.** In game the idle sounded weak on many cars. Offline, most petrol engines idled 33-38 dBA under
+  their full-throttle run (diesels -17, the muscle V8s -22, a real car about -20). A new `soundTone.idleGain` (dB)
+  brings the idle up and fades out as the revs or the throttle rise; 93 cars got one, measured so the idle lands
+  21 dB under full throttle (22-24 for the quiet sedans, the V12 limousines and the small engines). Diesels and
+  blown V8s unchanged.
+- **Hotknife.** Its own engine, `v8-hotrod-blown` (a blown Hemi), and a `zoomies` manifold: eight open pipes, four a
+  side behind the front wheels, heard from there (`exhaustAt` in vehicles.json).
+- **A car left running.** Standing next to it, its sound swapped between the game's and the synth's: a car standing
+  still sleeps and skips the drive hook, and the mute ran out after 1 s. The per-frame scan now keeps it idling.
+- **The engine, not only the exhaust.** In game only the exhaust was heard. From behind the intake was 15-20 dB and the
+  block 27-30 dB under the exhaust. The block now carries the combustion's mid band (as through the bonnet) and its
+  mechanical noise louder, the intake is raised: block 9-12 dB under the exhaust from behind, intake 6-14 dB, same
+  overall level (trim 0.75). The idle gains were measured again (82 cars adjusted, idle still 21 dB under full
+  throttle).
+- **Bullet.** Its model shows a mid-mounted V6 with six velocity stacks: the `v8-gt` became `v6-gt` (3.5 L race V6,
+  8000 rpm). Every mid or rear-engined car now has its intake on top of its engine, not at its front bumper.
+- **Diesel crackle.** A harsh high crackle at light throttle on the diesels: the block's mechanical noise had been
+  raised ×3 with the rest, and with it the diesel knock (3-6 kHz 8-9 dB over the Sultan). Back to ×1 (the block keeps
+  its combustion share), and the knock's upper band (2.4 kHz) halved.
+- **A breath at a stop.** Petrol cars had a constant hiss at idle: the idle gain (up to +16 dB) lifted the
+  closed-throttle hiss with the engine. The idle gain now leaves the hiss out (3-8 kHz at idle: median -24 -> -27 dB
+  of the sound, the worst -12 -> -18.5); the idle gains were measured again (73 cars, about +1 dB).
+- **Still a breath.** Measured on its A-weighted level, the idle gain reached its target mostly by lifting what lies
+  above 2 kHz (flow noise, intake hiss, the radiator fan): a V8's idle thump barely counts in dBA. The idle gain now
+  lifts only what lies below 2 kHz, the same gains kept: the lows unchanged, 2-4 kHz -4 dB, 4-8 kHz -7 dB, above
+  8 kHz -10 dB. The intake outside is x2.5 with the throttle closed, up to x4 open.
+- **Pops that sound like the car.** In game every pop sounded the same, "a slap": one smooth 5 ms bump through fixed
+  filters, then a hiss. A pop now travels a waveguide of the car's own line (temperature-dependent delays, area
+  reflections, converter and wool losses, the tips' radiation), from a pocket that burns at a flame speed set by its
+  size and the gas temperature, steepening into a shock along the plain pipes. Fireballs at the tip radiate as a
+  sphere. Mufflers got a `type` (chambered, straight, turbo); 17 lines set one. Offline, with 16 test pops per car
+  (`pops` mode, `RE_POPONLY`, `RE_POPLEGACY` for the old sound): the spectral centroid went from ~1.37 kHz on every
+  car to 330-1200 Hz by line, the level from equal everywhere to -17 dB (stock sedans) up to about 0 dB (open pipes)
+  against the old one; in a city lift and on the limiter, open-pipe cars stay within 1-2.5 dB of the old level.
+  Same CPU cost.
+- **A turbo that is simulated.** The whistle was a curve of the gearbox's spool: always the same sound. The turbo is
+  now a model (shaft, turbine, compressor with stall and surge, charge plenum, wastegate, relief valve, sequential
+  twins), and its sound comes from that state. `turboSpec` in the engine sheet sets the hardware; the 11 turbo engines
+  got one. In game the first version screamed ("a mouse") and never went "pshhh" or "stu-tu-tu": the whistle is now
+  mostly the inlet's whoosh and an airy tip whistle around 5 kHz (the pure blade tones softened, the shaft's low
+  orders nearly gone), the relief valve stays open on a lift and hisses for ~0.5 s, and the boost follows the pedal
+  (no part-throttle surge). Valves: none on the Sultan and the Elegy/Jester (stu-tu-tu), atmo on the Uranus,
+  ZR-350 and the supercars (pshhh), recirc on the Euros/Alpha, none on the diesels.
+- **A real "stu-tu-tu".** In game the surge "rattled like plastic": sharp clicks at ~25 Hz for one second. Matched on
+  three recordings of a flutter (10-14 Hz, 2-4 s, a soft puff of hiss over a 200-500 Hz body each cycle): a longer
+  duct (1.6 m) and piping (12 litres on the Sultan and Elegy) slow the cycle to 10-15 Hz; a heavier rotor
+  (5.5e-5 kg·m² at 46 mm) and the wastegate held shut by its spring on a lift make it last ~2 s; the compressor's work
+  counts only the pressure its wheel gives; each reversal is a puff (8 ms rise, 30 ms fall) of hiss with the inlet
+  pipe's quarter-wave ring; the inlet's thump is low-passed at 150 Hz. Offline the folded cycle matches the recording
+  (81 ms period, same puff shape).
+- **A turbo with mass.** In game the wheel "had no mass", the flutter came back louder as the revs fell, and the
+  "pshhh" was flat. The rotor now weighs what it should (1.4e-4 kg·m² at 46 mm, the turbine wheel included): ~1.5 s to
+  spool, 2-3 s to run down. Surge, stall and the inlet's thumps scale with the wheel's speed squared (their energy),
+  so the flutter fades steadily (~12 dB/s, as in the recordings) instead of growing back as the engine's flow falls.
+  The relief valve's jet: a bright ring hiss and a body, its level with the jet's speed to the 3.5 (the first burst
+  loud, the tail darker: centroid 5.6 -> 3.2 kHz over a second), a "p" as it snaps open, held open by the manifold's
+  vacuum down to idle. Offline: a new `lift` scenario (full throttle, then a lift with light braking, revs falling to
+  idle).
+- **The idle gain leaves the turbo alone.** In game the flutter still came back loud near idle: the idle gain (up to
+  +16 dB below 2 kHz as the revs reach idle) lifted the turbo too, its puffs and thumps sitting at 200-900 Hz. The
+  turbo's part of each output is now kept out of it: on a lift the turbo fades steadily to idle (Sultan -26 -> -65 dB)
+  while the engine's idle is lifted as before.
+- **Vanilla driving.** In game the gearbox's push gave odd behaviours; the user wants the game's driving untouched.
+  `[Gearbox] VanillaDriving=1` (the default) leaves the game's push whole: the gearbox only listens and makes the
+  sound, as for traffic (`0` gives the old push back: torque, turbo, shift and limiter cuts). With the game pushing,
+  top gear is geared to 96 % of the redline at the game's top speed (traffic too), not on the limiter. Offline:
+  `RE_VANILLADRIVE=1`.
+- **Each engine its own limiter.** Every car had the same 11 Hz cut. The limiter is now a bounce: the engine overshoots
+  its limit while it fires, the cut lets it fall back by the cut's hysteresis, then it fires again; the depth and the
+  rate come from the limiter (`limiterType`): `hard` for the old carburettor cars (~7 Hz, ~260 rpm deep), `ecu` for
+  the injected road cars (~12 Hz), `race` for the sports cars and bikes with an ignition cut (~18 Hz, bangs), `soft`
+  for the V10 and V12s (skip-fire, the revs hold), `governor` for the diesels and the small engines (no cut). Offline:
+  a new `limit` scenario (4 s on the limiter, handbrake on).
+- **Traffic behind the scenery.** In the middle of the San Fierro airport the user heard cars drive and honk with
+  none in sight: the airport's roads run ~9 m under the runways (path nodes at z 4-5, the runways at ~14), and
+  neither the game's sounds nor ours knew about walls. A traffic car the game's line-of-sight test (buildings and the
+  ground) finds hidden is now muffled (-16 dB, ~350 Hz). The game's own sounds of a hidden car (horn, siren, the
+  engine of the cars we do not voice) are lowered by 18 dB (`[Traffic] OccludeGameSounds=1`, within 150 m).
+- **Tunnels echo.** The camera's surroundings are probed with the same test (up 8 / 16 m, 8 directions at 5 / 10 /
+  20 m): a ceiling and walls on most sides make a tunnel (a bridge has no walls, a street no ceiling). There the
+  walls' first reflections (delays from the walls' distance) and a 1.6 s dark tail are added, outside and, muffled,
+  in the car; eased over 0.4 s driving in or out. Kept mild: +1 to +3 dB on a steady engine. Offline:
+  `RE_TUNNEL=<walls, m>`. Offline (`RE_TBLOG`
+  for its state, `RE_TURBOLEGACY` for the old sound): steady boost on target in the pulls, the shaft spinning down
+  over ~1 s on a lift, surge flutter with no valve, diesels winding down off the fuel; the turbo's level within ±3 dB
+  of the old one by engine; +0.3-0.7 % of a core.

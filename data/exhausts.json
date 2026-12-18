@@ -1,0 +1,491 @@
+{
+  "_readme": "Exhaust lines (cat-back: from the turbo or the headers to the tips). A line is either complete (line + tips) or a change of the car's stock line (base: stock). Field reference: docs/DATA_FORMAT.md. Which tuning part uses which line: data/vehicles.json, docs/EXHAUSTS.md.",
+
+  "sultan-stock": {
+    "name": "Stock: cat, resonator, muffler, single tip",
+    "line": [{"k": "pipe", "len": 0.35, "d": 63}, {"k": "cat", "len": 0.3, "d": 118}, {"k": "pipe", "len": 1.25, "d": 60},
+             {"k": "res", "len": 0.35, "d": 100}, {"k": "pipe", "len": 1.05, "d": 60}, {"k": "muffler", "len": 0.45, "d": 200}],
+    "tips": {"n": 1, "len": 0.15, "d": 90}
+  },
+  "sultan-alien": {
+    "name": "Wheel Arch Angels Alien: wide pipe, no resonator, short straight-through muffler, huge single tip (deep, boomy, pops)",
+    "line": [{"k": "pipe", "len": 0.35, "d": 63}, {"k": "cat", "len": 0.3, "d": 118}, {"k": "pipe", "len": 1.5, "d": 76},
+             {"k": "pipe", "len": 1.1, "d": 76}, {"k": "muffler", "len": 0.38, "d": 170, "type": "straight"}],
+    "tips": {"n": 1, "len": 0.26, "d": 120},
+    "gainScale": 0.8,
+    "popinessAdd": 0.3,
+    "soundTone": {"roar": 0.52, "rasp": 0.26, "bright": 0.95}
+  },
+  "sultan-xflow": {
+    "name": "Wheel Arch Angels X-Flow: no resonator, short sport muffler, twin tips (raspy, high)",
+    "line": [{"k": "pipe", "len": 0.35, "d": 63}, {"k": "cat", "len": 0.3, "d": 118}, {"k": "pipe", "len": 1.2, "d": 65},
+             {"k": "pipe", "len": 0.9, "d": 65}, {"k": "muffler", "len": 0.28, "d": 140, "type": "straight"}],
+    "tips": {"n": 2, "len": 0.1, "d": 70},
+    "gainScale": 1.25,
+    "popinessAdd": 0.12,
+    "soundTone": {"rasp": 0.34, "bright": 1.25, "roar": 0.3}
+  },
+
+  "v8-classic-single": {
+    "name": "Stock 70s: single pipe, big round muffler, long tailpipe",
+    "line": [{"k": "pipe", "len": 1.2, "d": 57}, {"k": "muffler", "len": 0.6, "d": 240}, {"k": "pipe", "len": 0.9, "d": 57}],
+    "tips": {"n": 1, "len": 0.3, "d": 57}
+  },
+  "v8-muscle-dual": {
+    "name": "Stock muscle: wide pipe, small turbo-style mufflers, twin tips",
+    "line": [{"k": "pipe", "len": 1.0, "d": 70}, {"k": "muffler", "len": 0.4, "d": 150, "type": "turbo"}, {"k": "pipe", "len": 1.2, "d": 64}],
+    "tips": {"n": 2, "len": 0.2, "d": 64}
+  },
+  "v8-sedan-dual": {
+    "name": "Stock 90s sedan: catalytic converter, resonator, muffler, twin tips",
+    "line": [{"k": "cat", "len": 0.35, "d": 130}, {"k": "pipe", "len": 1.0, "d": 63}, {"k": "res", "len": 0.4, "d": 110},
+             {"k": "pipe", "len": 1.0, "d": 63}, {"k": "muffler", "len": 0.5, "d": 220}],
+    "tips": {"n": 2, "len": 0.15, "d": 63}
+  },
+  "supercar-twin-turbo": {
+    "name": "Stock supercar: two turbos, cat, short muffler across the back, twin tips",
+    "line": [
+      {"k": "pipe", "len": 0.6, "d": 63},
+      {"k": "cat", "len": 0.3, "d": 110},
+      {"k": "pipe", "len": 1.0, "d": 63},
+      {"k": "muffler", "len": 0.4, "d": 200}
+    ],
+    "tips": {"n": 2, "len": 0.12, "d": 80}
+  },
+
+  "gt-quad": {
+    "name": "Stock GT: short racing muffler, four centre tips",
+    "line": [{"k": "pipe", "len": 0.8, "d": 70}, {"k": "muffler", "len": 0.35, "d": 150, "type": "straight"}],
+    "tips": {"n": 4, "len": 0.1, "d": 70}
+  },
+
+  "v10-side": {
+    "name": "Stock V10: short side pipes under the doors",
+    "line": [{"k": "pipe", "len": 0.6, "d": 76}, {"k": "muffler", "len": 0.4, "d": 140, "type": "straight"}],
+    "tips": {"n": 2, "len": 0.15, "d": 76}
+  },
+
+  "v12-supercar-stock": {
+    "name": "Stock V12: cat, long pipe, big transverse muffler, twin tips",
+    "line": [
+      {"k": "pipe", "len": 0.3, "d": 57},
+      {"k": "cat", "len": 0.3, "d": 120},
+      {"k": "pipe", "len": 1.2, "d": 63},
+      {"k": "muffler", "len": 0.45, "d": 220}
+    ],
+    "tips": {"n": 2, "len": 0.15, "d": 70}
+  },
+
+  "flat6-rear": {
+    "name": "Stock flat-six: cat and a big box muffler right behind the engine, twin tips",
+    "line": [
+      {"k": "pipe", "len": 0.4, "d": 60},
+      {"k": "cat", "len": 0.3, "d": 110},
+      {"k": "muffler", "len": 0.5, "d": 240}
+    ],
+    "tips": {"n": 2, "len": 0.1, "d": 75}
+  },
+
+  "compact-single": {
+    "name": "Stock economy car: cat, small resonator, small muffler, one thin tip",
+    "line": [
+      {"k": "pipe", "len": 0.3, "d": 42},
+      {"k": "cat", "len": 0.25, "d": 100},
+      {"k": "pipe", "len": 1.0, "d": 42},
+      {"k": "res", "len": 0.3, "d": 85},
+      {"k": "pipe", "len": 0.5, "d": 42},
+      {"k": "muffler", "len": 0.3, "d": 120},
+      {"k": "pipe", "len": 1.0, "d": 42},
+      {"k": "muffler", "len": 0.4, "d": 170}
+    ],
+    "tips": {"n": 1, "len": 0.1, "d": 45}
+  },
+
+  "v6-single": {
+    "name": "Stock V6 sedan: Y-pipe, cat, resonator, long muffler, one tip",
+    "line": [
+      {"k": "pipe", "len": 0.6, "d": 50},
+      {"k": "cat", "len": 0.3, "d": 110},
+      {"k": "pipe", "len": 1.2, "d": 50},
+      {"k": "res", "len": 0.35, "d": 95},
+      {"k": "pipe", "len": 1.0, "d": 50},
+      {"k": "muffler", "len": 0.55, "d": 215}
+    ],
+    "tips": {"n": 1, "len": 0.15, "d": 50}
+  },
+
+  "i6-classic-single": {
+    "name": "Stock old six: single pipe, round muffler, tailpipe",
+    "line": [
+      {"k": "pipe", "len": 1.0, "d": 50},
+      {"k": "res", "len": 0.35, "d": 95},
+      {"k": "pipe", "len": 0.5, "d": 50},
+      {"k": "muffler", "len": 0.55, "d": 220},
+      {"k": "pipe", "len": 0.8, "d": 50}
+    ],
+    "tips": {"n": 1, "len": 0.25, "d": 50}
+  },
+
+  "i6-sedan-twin": {
+    "name": "Stock European six: cat, centre resonator, rear muffler, twin tips",
+    "line": [
+      {"k": "pipe", "len": 0.4, "d": 55},
+      {"k": "cat", "len": 0.3, "d": 115},
+      {"k": "pipe", "len": 1.0, "d": 55},
+      {"k": "res", "len": 0.4, "d": 100},
+      {"k": "pipe", "len": 0.5, "d": 55},
+      {"k": "muffler", "len": 0.3, "d": 130},
+      {"k": "pipe", "len": 0.9, "d": 55},
+      {"k": "muffler", "len": 0.45, "d": 200}
+    ],
+    "tips": {"n": 2, "len": 0.1, "d": 55}
+  },
+
+  "pickup-side": {
+    "name": "Stock pickup: cat, long pipe, muffler, side exit before the rear wheel",
+    "line": [
+      {"k": "pipe", "len": 0.5, "d": 63},
+      {"k": "cat", "len": 0.3, "d": 120},
+      {"k": "pipe", "len": 1.5, "d": 63},
+      {"k": "muffler", "len": 0.5, "d": 180}
+    ],
+    "tips": {"n": 1, "len": 0.2, "d": 63}
+  },
+
+  "van-under": {
+    "name": "Stock van: long underfloor pipe, one muffler, one tip",
+    "line": [
+      {"k": "pipe", "len": 0.4, "d": 55},
+      {"k": "cat", "len": 0.3, "d": 110},
+      {"k": "pipe", "len": 1.6, "d": 55},
+      {"k": "muffler", "len": 0.5, "d": 190}
+    ],
+    "tips": {"n": 1, "len": 0.15, "d": 55}
+  },
+
+  "truck-stack": {
+    "name": "Stock truck: big muffler behind the cab, vertical chrome stack",
+    "line": [
+      {"k": "pipe", "len": 1.5, "d": 127},
+      {"k": "muffler", "len": 0.9, "d": 300},
+      {"k": "pipe", "len": 1.8, "d": 127}
+    ],
+    "tips": {"n": 1, "len": 0.3, "d": 127}
+  },
+
+  "bus-under": {
+    "name": "Stock bus or rigid truck: long underfloor pipe, big box muffler, short tailpipe",
+    "line": [
+      {"k": "pipe", "len": 2.5, "d": 100},
+      {"k": "muffler", "len": 1.0, "d": 280},
+      {"k": "pipe", "len": 1.0, "d": 100}
+    ],
+    "tips": {"n": 1, "len": 0.2, "d": 100}
+  },
+
+  "sport-compact-stock": {
+    "name": "Stock sport compact: 4-2-1 headers, cat, resonator, muffler, one oval tip",
+    "line": [
+      {"k": "pipe", "len": 0.3, "d": 52},
+      {"k": "cat", "len": 0.3, "d": 110},
+      {"k": "pipe", "len": 1.1, "d": 52},
+      {"k": "res", "len": 0.3, "d": 95},
+      {"k": "pipe", "len": 1.0, "d": 52},
+      {"k": "muffler", "len": 0.45, "d": 190}
+    ],
+    "tips": {"n": 1, "len": 0.12, "d": 70}
+  },
+
+  "tuner-turbo-stock": {
+    "name": "Stock turbo coupe: downpipe, cat, resonator, muffler, one round tip",
+    "line": [
+      {"k": "pipe", "len": 0.4, "d": 63},
+      {"k": "cat", "len": 0.3, "d": 118},
+      {"k": "pipe", "len": 1.2, "d": 60},
+      {"k": "res", "len": 0.35, "d": 100},
+      {"k": "pipe", "len": 1.0, "d": 60},
+      {"k": "muffler", "len": 0.45, "d": 200}
+    ],
+    "tips": {"n": 1, "len": 0.15, "d": 85}
+  },
+
+  "rotary-stock": {
+    "name": "Stock rotary: cat, a long centre pipe, two mufflers, twin tips",
+    "line": [
+      {"k": "pipe", "len": 0.4, "d": 63},
+      {"k": "cat", "len": 0.35, "d": 120},
+      {"k": "pipe", "len": 1.2, "d": 63},
+      {"k": "muffler", "len": 0.35, "d": 140},
+      {"k": "pipe", "len": 0.9, "d": 63},
+      {"k": "muffler", "len": 0.45, "d": 200}
+    ],
+    "tips": {"n": 2, "len": 0.12, "d": 70}
+  },
+
+  "i6-turbo-stock": {
+    "name": "Stock twin-turbo six: twin downpipes into one, cat, resonator, muffler, twin tips",
+    "line": [
+      {"k": "pipe", "len": 0.5, "d": 70},
+      {"k": "cat", "len": 0.35, "d": 125},
+      {"k": "pipe", "len": 1.2, "d": 63},
+      {"k": "res", "len": 0.35, "d": 105},
+      {"k": "pipe", "len": 1.0, "d": 63},
+      {"k": "muffler", "len": 0.5, "d": 210}
+    ],
+    "tips": {"n": 2, "len": 0.12, "d": 75}
+  },
+
+  "v6-turbo-stock": {
+    "name": "Stock twin-turbo V6: cat, resonator, transverse muffler, twin tips",
+    "line": [
+      {"k": "pipe", "len": 0.45, "d": 63},
+      {"k": "cat", "len": 0.3, "d": 120},
+      {"k": "pipe", "len": 1.2, "d": 63},
+      {"k": "res", "len": 0.35, "d": 100},
+      {"k": "pipe", "len": 0.8, "d": 63},
+      {"k": "muffler", "len": 0.5, "d": 220}
+    ],
+    "tips": {"n": 2, "len": 0.1, "d": 80}
+  },
+
+  "v8-sport-dual": {
+    "name": "Stock sports V8: cats, an X-pipe, two straight-through mufflers, twin tips",
+    "line": [
+      {"k": "pipe", "len": 0.5, "d": 70},
+      {"k": "cat", "len": 0.3, "d": 125},
+      {"k": "pipe", "len": 1.2, "d": 70},
+      {"k": "muffler", "len": 0.45, "d": 170, "type": "straight"},
+      {"k": "pipe", "len": 0.9, "d": 64}
+    ],
+    "tips": {"n": 2, "len": 0.15, "d": 80}
+  },
+
+  "v8-truck-single": {
+    "name": "Stock truck V8: Y-pipe, cat, long pipe, big muffler, one tip under the bumper",
+    "line": [
+      {"k": "pipe", "len": 0.7, "d": 63},
+      {"k": "cat", "len": 0.35, "d": 125},
+      {"k": "pipe", "len": 1.6, "d": 63},
+      {"k": "muffler", "len": 0.6, "d": 230},
+      {"k": "pipe", "len": 1.2, "d": 63}
+    ],
+    "tips": {"n": 1, "len": 0.2, "d": 70}
+  },
+
+  "blown-zoomies": {
+    "name": "Open headers: short chrome pipes straight out, no muffler",
+    "line": [{"k": "pipe", "len": 0.25, "d": 76}],
+    "tips": {"n": 2, "len": 0.2, "d": 76}
+  },
+
+  "race-side": {
+    "name": "Oval racer: collectors into side pipes, no muffler",
+    "line": [{"k": "pipe", "len": 0.9, "d": 89}],
+    "tips": {"n": 2, "len": 0.1, "d": 89}
+  },
+
+  "v12-luxury-twin": {
+    "name": "Stock luxury V12: two cats per bank, two resonators, big rear mufflers, twin tips",
+    "line": [
+      {"k": "pipe", "len": 0.5, "d": 60},
+      {"k": "cat", "len": 0.35, "d": 120},
+      {"k": "pipe", "len": 1.0, "d": 60},
+      {"k": "res", "len": 0.4, "d": 110},
+      {"k": "pipe", "len": 0.6, "d": 60},
+      {"k": "muffler", "len": 0.35, "d": 140},
+      {"k": "pipe", "len": 0.9, "d": 60},
+      {"k": "muffler", "len": 0.55, "d": 240}
+    ],
+    "tips": {"n": 2, "len": 0.1, "d": 65}
+  },
+
+  "flat4-rear": {
+    "name": "Stock flat-four: heater boxes, one muffler across the back, two pea-shooter tips",
+    "line": [{"k": "pipe", "len": 0.5, "d": 35}, {"k": "muffler", "len": 0.45, "d": 160}],
+    "tips": {"n": 2, "len": 0.15, "d": 32}
+  },
+
+  "buggy-open": {
+    "name": "Dune buggy: a merge collector and one short stinger, no muffler",
+    "line": [{"k": "pipe", "len": 0.5, "d": 45}],
+    "tips": {"n": 1, "len": 0.3, "d": 50}
+  },
+
+  "diesel-v8-under": {
+    "name": "Stock diesel V8: down pipe, long pipe, big muffler, side exit",
+    "line": [
+      {"k": "pipe", "len": 0.6, "d": 76},
+      {"k": "pipe", "len": 1.6, "d": 76},
+      {"k": "muffler", "len": 0.6, "d": 230},
+      {"k": "pipe", "len": 0.6, "d": 76}
+    ],
+    "tips": {"n": 1, "len": 0.2, "d": 76}
+  },
+
+  "farm-stack": {
+    "name": "Farm stack: a short muffler and a vertical pipe with a rain cap",
+    "line": [
+      {"k": "pipe", "len": 0.3, "d": 57},
+      {"k": "muffler", "len": 0.35, "d": 130},
+      {"k": "pipe", "len": 0.8, "d": 57}
+    ],
+    "tips": {"n": 1, "len": 0.1, "d": 57}
+  },
+
+  "tank-grille": {
+    "name": "Tank: two big mufflers and short pipes into an armoured grille",
+    "line": [
+      {"k": "pipe", "len": 0.8, "d": 127},
+      {"k": "muffler", "len": 0.8, "d": 320},
+      {"k": "pipe", "len": 0.4, "d": 127}
+    ],
+    "tips": {"n": 2, "len": 0.15, "d": 140}
+  },
+
+  "small-single": {
+    "name": "Small engine: a can muffler and a short stub",
+    "line": [{"k": "pipe", "len": 0.15, "d": 25}, {"k": "muffler", "len": 0.15, "d": 70}],
+    "tips": {"n": 1, "len": 0.05, "d": 22}
+  },
+
+  "waa-alien": {
+    "name": "Wheel Arch Angels Alien: wide pipe, no resonator, short muffler, one huge tip (deep, pops)",
+    "base": "stock",
+    "mufflerType": "straight",
+    "drop": ["res"],
+    "pipeScale": 1.2,
+    "mufflerScale": [0.8, 0.85],
+    "tips": {"n": 1, "d": 115},
+    "gainScale": 0.95,
+    "popinessAdd": 0.3
+  },
+
+  "waa-xflow": {
+    "name": "Wheel Arch Angels X-Flow: no resonator, a short sport muffler, twin tips (raspy, high)",
+    "base": "stock",
+    "mufflerType": "straight",
+    "drop": ["res"],
+    "pipeScale": 1.05,
+    "mufflerScale": [0.6, 0.7],
+    "tips": {"n": 2, "d": 70},
+    "gainScale": 1.15,
+    "popinessAdd": 0.15
+  },
+
+  "bike-i4-can": {
+    "name": "Sport bike: 4-2-1 header, a box under the belly, one can at the side",
+    "line": [
+      {"k": "pipe", "len": 0.3, "d": 50},
+      {"k": "muffler", "len": 0.3, "d": 140},
+      {"k": "pipe", "len": 0.4, "d": 50},
+      {"k": "muffler", "len": 0.4, "d": 105, "type": "straight"}
+    ],
+    "tips": {"n": 1, "len": 0.04, "d": 48}
+  },
+
+  "gp-chambers": {
+    "name": "Grand Prix two-stroke: four expansion chambers, small carbon silencers",
+    "line": [
+      {"k": "res", "len": 0.45, "d": 110},
+      {"k": "pipe", "len": 0.22, "d": 24},
+      {"k": "muffler", "len": 0.22, "d": 70, "type": "straight"}
+    ],
+    "tips": {"n": 4, "len": 0.03, "d": 30}
+  },
+
+  "scooter-can": {
+    "name": "Scooter: a small chamber under the engine and a can by the back wheel",
+    "line": [
+      {"k": "res", "len": 0.2, "d": 60},
+      {"k": "pipe", "len": 0.1, "d": 20},
+      {"k": "muffler", "len": 0.22, "d": 90}
+    ],
+    "tips": {"n": 1, "len": 0.04, "d": 18}
+  },
+
+  "shotgun-duals": {
+    "name": "Cruiser: two staggered shotgun pipes with slim baffles",
+    "line": [{"k": "pipe", "len": 0.5, "d": 45}, {"k": "muffler", "len": 0.45, "d": 85, "type": "straight"}],
+    "tips": {"n": 2, "len": 0.05, "d": 45}
+  },
+
+  "dirt-single": {
+    "name": "Dirt bike: a long header and a short muffler with a spark arrestor",
+    "line": [{"k": "pipe", "len": 0.3, "d": 42}, {"k": "muffler", "len": 0.35, "d": 95, "type": "straight"}],
+    "tips": {"n": 1, "len": 0.03, "d": 30}
+  },
+
+  "loco-low-1": {
+    "name": "Loco Low part 1: chrome twin pipes, glasspack instead of the muffler",
+    "base": "stock",
+    "mufflerType": "straight",
+    "drop": ["res", "cat"],
+    "mufflerScale": [0.8, 0.4],
+    "tips": {"n": 2},
+    "tipScale": 1.1,
+    "gainScale": 1.15,
+    "popinessAdd": 0.2
+  },
+  "loco-low-2": {
+    "name": "Loco Low part 2: big chrome single pipe, short straight-through muffler",
+    "base": "stock",
+    "mufflerType": "straight",
+    "drop": ["res", "cat"],
+    "pipeScale": 1.12,
+    "mufflerScale": [0.6, 0.65],
+    "tips": {"n": 1, "len": 0.4},
+    "tipScale": 1.4,
+    "popinessAdd": 0.3
+  },
+
+  "tf-small": {
+    "name": "Transfender exh_b_s: stock line, small sport tip",
+    "base": "stock",
+    "tips": {"n": 1, "len": 0.15},
+    "tipScale": 1.1
+  },
+  "tf-medium": {
+    "name": "Transfender exh_b_m: no resonator, medium tip",
+    "base": "stock",
+    "drop": ["res"],
+    "tipScale": 1.2,
+    "popinessAdd": 0.08
+  },
+  "tf-large": {
+    "name": "Transfender exh_b_l: no resonator, straight-through muffler, large tip",
+    "base": "stock",
+    "mufflerType": "straight",
+    "drop": ["res"],
+    "pipeScale": 1.1,
+    "mufflerScale": [0.8, 0.75],
+    "tipScale": 1.35,
+    "popinessAdd": 0.15
+  },
+  "tf-twin": {
+    "name": "Transfender exh_b_t: no resonator, sport muffler, twin tips",
+    "base": "stock",
+    "mufflerType": "straight",
+    "drop": ["res"],
+    "mufflerScale": [0.85, 0.85],
+    "tips": {"n": 2},
+    "tipScale": 0.9,
+    "popinessAdd": 0.1
+  },
+  "tf-upswept": {
+    "name": "Transfender exh_b_ts: no resonator, short straight-through muffler, twin upswept tips",
+    "base": "stock",
+    "mufflerType": "straight",
+    "drop": ["res"],
+    "pipeScale": 1.1,
+    "mufflerScale": [0.7, 0.7],
+    "tips": {"n": 2, "len": 0.3},
+    "tipScale": 0.95,
+    "popinessAdd": 0.2
+  },
+
+  "hotrod-zoomies": {
+    "name": "Zoomies: one short open pipe per cylinder, four a side, no collector, no muffler",
+    "line": [],
+    "tips": {"n": 8, "len": 0.04, "d": 51}
+  }
+}

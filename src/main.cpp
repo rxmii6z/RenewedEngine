@@ -1,0 +1,1007 @@
+// RenewedEngine: a procedural engine sound and a realistic gearbox for the player's car, GTA San Andreas 1.0 US.
+//  - sound: a physical engine synth (src/synth), rendered on its own XAudio2 thread; the game's own engine sounds of
+//    that car are muted (horn, radio, tyres, crashes, doors stay vanilla). The engine comes from the catalog
+//    (RenewedEngine\engines.json, exhausts.json, vehicles.json); the exhaust tuning part fitted picks the exhaust line.
+//  - gearbox: an automatic that shifts on the pedal and the revs (kickdown, shift time), or a manual (keys / pad);
+//    the game's thrust stays, only its per-gear factor follows our gear (or, with [Gearbox] VanillaDriving=1, the
+//    game's push is left whole and the gearbox only listens, as for traffic). AI cars are never touched.
+// Every address is for gta_sa.exe 1.0 US.
+#include <windows.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdarg>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <cwchar>
+#include <map>
+#include <mutex>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "audio.h"
+#include "catalog.h"
+#include "gearbox.h"
+#include "grw/car_spec.h"
+#include "grw/json.h"
+
+namespace {
+
+// ---- log, ini ----------------------------------------------------------------------------------------------------
+wchar_t g_logPath[MAX_PATH], g_ini[MAX_PATH], g_dir[MAX_PATH];
+bool g_log = true;
+std::mutex g_logM;
+void Log(const char* fmt, ...) {
+  if (!g_log) return;
+  std::lock_guard<std::mutex> lk(g_logM);
+  FILE* f = nullptr;
+  if (_wfopen_s(&f, g_logPath, L"a") != 0 || !f) return;
+  SYSTEMTIME t;
+  GetLocalTime(&t);
+  fprintf(f, "%02d:%02d:%02d.%03d ", t.wHour, t.wMinute, t.wSecond, t.wMilliseconds);
+  va_list a;
+  va_start(a, fmt);
+  vfprintf(f, fmt, a);
+  va_end(a);
+  fputc('\n', f);
+  fclose(f);
+}
+std::wstring IniStr(const wchar_t* sec, const wchar_t* key, const wchar_t* def) {
+  wchar_t buf[256];
+  GetPrivateProfileStringW(sec, key, def, buf, 256, g_ini);
+  std::wstring s = buf;
+  const size_t c = s.find(L';');  // a comment after the value
+  if (c != std::wstring::npos) s.resize(c);
+  while (!s.empty() && (s.back() == L' ' || s.back() == L'\t')) s.pop_back();
+  return s;
+}
+double IniNum(const wchar_t* sec, const wchar_t* key, double def, double lo, double hi) {
+  const std::wstring s = IniStr(sec, key, L"");
+  if (s.empty()) return def;
+  const double v = wcstod(s.c_str(), nullptr);
+  return v < lo ? lo : v > hi ? hi : v;
+}
+std::string Narrow(const std::wstring& w) {
+  std::string s;
+  for (wchar_t c : w) s += c < 128 ? char(c) : '?';
+  return s;
+}
+std::string Lower(std::string s) {
+  for (char& c : s) c = char(tolower(static_cast<unsigned char>(c)));
+  return s;
+}
+
+
+// ---- the game ------------------------------------------------------------------------------------------------------
+template <class T> T& At(const void* base, int off) { return *reinterpret_cast<T*>(reinterpret_cast<uintptr_t>(base) + off); }
+template <class T> T& Mem(uintptr_t a) { return *reinterpret_cast<T*>(a); }
+
+using FindPlayerVehicleFn = uint8_t*(__cdecl*)(int, bool);
+const auto FindPlayerVehicle = reinterpret_cast<FindPlayerVehicleFn>(0x56E0D0);
+void* PlayerPed() { return Mem<void*>(0xB7CD98); }               // CWorld::Players[0].m_pPed
+float TimeStep() { return Mem<float>(0xB7CB5C); }                 // CTimer::ms_fTimeStep (1 = 1/50 s)
+constexpr uintptr_t ADDR_Camera = 0xB6F028;                       // TheCamera
+constexpr uintptr_t ADDR_AudioHw = 0xB5F8B8;                      // AEAudioHardware: +0x414 SFX master, +0x418 SFX fader
+// CVehicle
+constexpr int V_Model = 0x22, V_Matrix = 0x14, V_Audio = 0x138, V_Handling = 0x384, V_Flags = 0x428, V_Driver = 0x460,
+              V_Gas = 0x49C, V_Brake = 0x4A0, V_Gear = 0x4B4;
+// CAEVehicleAudioEntity: 12 engine sounds {int index; CAESound* sound} from +0xE4
+constexpr int AE_EngineSounds = 0xE4;
+// CAESound
+constexpr int S_Entity = 0x4, S_Slot = 0x0, S_Sfx = 0x2, S_FinalVolume = 0x60;
+
+bool GameSilent() {
+  return Mem<int>(0xC8D4C0) != 9 || Mem<uint8_t>(0xBA67A4) || Mem<uint8_t>(0xB7CB49) || Mem<uint8_t>(0xB7CB48);
+}
+float GameSfxVolume() {
+  const float m = Mem<float>(ADDR_AudioHw + 0x414), f = Mem<float>(ADDR_AudioHw + 0x418);
+  const float v = m * f;
+  return v < 0 ? 0 : v > 1.5f ? 1.5f : v;
+}
+int CamMode() {
+  const uint8_t active = Mem<uint8_t>(ADDR_Camera + 0x59);
+  return Mem<uint16_t>(ADDR_Camera + 0x174 + active * 0x238 + 0xC);
+}
+
+bool HookCall(uintptr_t site, void* hook, void** origOut, uintptr_t expected) {
+  auto* p = reinterpret_cast<uint8_t*>(site);
+  if (p[0] != 0xE8) {
+    Log("HookCall %08X: not a call (0x%02X), another mod changed it", unsigned(site), p[0]);
+    return false;
+  }
+  const uintptr_t target = site + 5 + *reinterpret_cast<int32_t*>(p + 1);
+  if (target != expected) Log("HookCall %08X: target is %08X, expected %08X (another mod hooked it, chaining)", unsigned(site), unsigned(target), unsigned(expected));
+  *origOut = reinterpret_cast<void*>(target);
+  DWORD old;
+  if (!VirtualProtect(p, 5, PAGE_EXECUTE_READWRITE, &old)) return false;
+  *reinterpret_cast<int32_t*>(p + 1) = static_cast<int32_t>(reinterpret_cast<uintptr_t>(hook) - (site + 5));
+  VirtualProtect(p, 5, old, &old);
+  FlushInstructionCache(GetCurrentProcess(), p, 5);
+  return true;
+}
+uint32_t ExeSignature() {
+  __try { return *reinterpret_cast<const uint32_t*>(0x82457C); } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+}
+
+// ---- settings ----------------------------------------------------------------------------------------------------
+double g_volume = 0.6, g_fdScale = 0;
+bool g_limiterAtTop = true;
+bool g_vanillaDrive = true;  // [Gearbox] VanillaDriving: the game's push left whole, the gearbox only gives the sound
+bool g_tunnelOn = true;     // [RenewedEngine] TunnelEcho: the echo of a tunnel around the camera
+bool g_occludeGame = true;  // [Traffic] OccludeGameSounds: the game's sounds of a hidden car are made quieter too
+bool g_muteVanilla = true;
+re::Catalog g_cat;
+std::vector<grw::CarSpec>& g_profiles = g_cat.profiles;
+std::map<int, const re::CatalogVehicle*> g_modelCar;  // model id -> its catalog entry
+std::map<int, std::string> g_exhaustParts;            // exhaust part model id -> name (exh_*)
+int g_exhaustSlot = -2;                               // the game's upgrade slot of exhausts (-2: not read yet)
+
+std::string Trim(std::string s) {
+  const size_t c = s.find_first_of(";#");
+  if (c != std::string::npos) s.resize(c);
+  while (!s.empty() && isspace(static_cast<unsigned char>(s.back()))) s.pop_back();
+  while (!s.empty() && isspace(static_cast<unsigned char>(s.front()))) s.erase(0, 1);
+  return s;
+}
+// the lines of a game data file (comments cut, blank lines skipped)
+std::vector<std::string> DataLines(const wchar_t* rel) {
+  std::vector<std::string> out;
+  wchar_t path[MAX_PATH];
+  swprintf_s(path, L"%s\\..\\%s", g_dir, rel);
+  FILE* f = nullptr;
+  if (_wfopen_s(&f, path, L"r") != 0 || !f) {
+    Log("cannot read %s", Narrow(rel).c_str());
+    return out;
+  }
+  char line[1024];
+  while (fgets(line, sizeof line, f))
+    if (std::string s = Trim(line); !s.empty()) out.push_back(Lower(s));
+  fclose(f);
+  return out;
+}
+std::vector<std::string> SplitComma(const std::string& s) {
+  std::vector<std::string> out;
+  size_t a = 0;
+  while (a <= s.size()) {
+    size_t b = s.find(',', a);
+    if (b == std::string::npos) b = s.size();
+    out.push_back(Trim(s.substr(a, b - a)));
+    a = b + 1;
+  }
+  return out;
+}
+
+void LoadCatalog() {
+  // data\vehicles.ide: model ids; data\carmods.dat: the parts each car can get; veh_mods.ide: the exhaust part models
+  std::map<std::string, int> ids;
+  for (const std::string& l : DataLines(L"data\\vehicles.ide"))
+    if (auto f = SplitComma(l); f.size() > 4 && isdigit(static_cast<unsigned char>(f[0][0]))) ids[f[1]] = atoi(f[0].c_str());
+  std::map<std::string, std::vector<std::string>> mountable;
+  bool mods = false;
+  for (const std::string& l : DataLines(L"data\\carmods.dat")) {
+    if (l == "mods" || l == "end") { mods = l == "mods"; continue; }
+    if (!mods) continue;
+    auto f = SplitComma(l);
+    if (f.size() > 1) mountable[f[0]].assign(f.begin() + 1, f.end());
+  }
+  for (const std::string& l : DataLines(L"data\\maps\\veh_mods\\veh_mods.ide"))
+    if (auto f = SplitComma(l); f.size() > 2 && f[1].rfind("exh_", 0) == 0) g_exhaustParts[atoi(f[0].c_str())] = f[1];
+
+  // [Vehicles] of the ini: car = engine id, or off
+  std::map<std::string, std::string> over;
+  wchar_t sec[8192];
+  const DWORD n = GetPrivateProfileSectionW(L"Vehicles", sec, 8192, g_ini);
+  for (const wchar_t* e = sec; e < sec + n && *e; e += wcslen(e) + 1) {
+    const std::string line = Narrow(e);
+    const size_t eq = line.find('=');
+    if (line[0] == ';' || eq == std::string::npos) continue;
+    const std::string car = Lower(Trim(line.substr(0, eq))), eng = Lower(Trim(line.substr(eq + 1)));
+    if (!car.empty() && !eng.empty()) over[car] = eng;
+  }
+
+  std::string dir = Narrow(g_dir) + "\\RenewedEngine";  // ascii paths only (the game folder)
+  g_cat = re::LoadCatalog(dir, over, mountable, &Log);
+  Log("catalog: %d engines, %d exhaust lines, %d cars with a synthesized engine (%d waiting for their engine), %d profiles",
+      g_cat.engines, g_cat.exhausts, int(g_cat.vehicles.size()), g_cat.planned, int(g_cat.profiles.size()));
+  for (const auto& [name, car] : g_cat.vehicles) {
+    auto it = ids.find(name);
+    if (it == ids.end()) {
+      Log("  %s: not in data\\vehicles.ide", name.c_str());
+      continue;
+    }
+    g_modelCar[it->second] = &car;
+    std::string parts;
+    for (const auto& [part, prof] : car.parts) parts += " " + part;
+    Log("  %s (%d): %s%s%s", name.c_str(), it->second, g_profiles[size_t(car.stock)].id.c_str(),
+        parts.empty() ? "" : ", exhaust parts:", parts.c_str());
+  }
+}
+
+// The exhaust tuning part fitted to the car (its model name), or "" for the stock exhaust.
+// The slot of the exhausts is the one of their model info (CBaseModelInfo +0x12 flags, bits 10-14; 19 in the game).
+// Flag 0x100 marks a part that replaces a frame of the car (the exhausts do, see AddVehicleUpgrade 0x6E3290):
+// CVehicle::GetReplacementUpgrade(slot) (0x6D3A50) finds those, CVehicle::GetUpgrade(slot) (0x6D3650) the others.
+// Both return the part's model, or -1. -3: the game failed to answer (this time only: the sound stays as it is).
+bool g_exhaustReplaces = true;
+int g_exhaustFails = 0;
+int ExhaustPartModel(uint8_t* veh, int anyExhaustModel) {
+  __try {
+    if (g_exhaustSlot == -2) {
+      const uint8_t* mi = reinterpret_cast<uint8_t* const*>(0xA9B0C8)[anyExhaustModel];
+      const uint16_t flags = mi ? At<uint16_t>(mi, 0x12) : 0;
+      g_exhaustSlot = mi ? (flags >> 10) & 0x1F : -1;
+      g_exhaustReplaces = (flags & 0x100) != 0;
+      Log("exhaust upgrade slot: %d (%s part)", g_exhaustSlot, g_exhaustReplaces ? "replacement" : "added");
+    }
+    if (g_exhaustSlot < 0) return -1;
+    using GetUpgradeFn = int(__thiscall*)(void*, int);
+    return reinterpret_cast<GetUpgradeFn>(g_exhaustReplaces ? 0x6D3A50 : 0x6D3650)(veh, g_exhaustSlot);
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    if (g_exhaustFails++ < 5) Log("reading the exhaust part of this car failed: its sound stays as it is");
+    return -3;
+  }
+}
+std::string ExhaustPart(uint8_t* veh, bool* ok) {
+  *ok = true;
+  if (g_exhaustParts.empty()) return {};
+  static int lastModel = -2;
+  const int model = ExhaustPartModel(veh, g_exhaustParts.begin()->first);
+  if (model == -3) { *ok = false; return {}; }
+  auto it = g_exhaustParts.find(model);
+  if (model != lastModel) {
+    lastModel = model;
+    Log("exhaust part on the car: %d (%s)", model, it != g_exhaustParts.end() ? it->second.c_str() : "stock");
+  }
+  return it != g_exhaustParts.end() ? it->second : std::string();
+}
+// the profile for this car with the exhaust part it has now (`keep` when the part cannot be read)
+int ProfileFor(uint8_t* veh, const re::CatalogVehicle& car, std::string* part, int keep) {
+  bool ok = true;
+  *part = car.parts.empty() ? std::string() : ExhaustPart(veh, &ok);
+  if (!ok) return keep >= 0 ? keep : car.stock;
+  auto it = car.parts.find(*part);
+  return it != car.parts.end() ? it->second : car.stock;
+}
+
+// ---- the synthesized car -----------------------------------------------------------------------------------------
+uint8_t* g_veh = nullptr;   // the car we make the sound of (the player's, or the one he just left, engine on)
+int g_prof = -1;
+double g_partCheck = 0;     // AudioNow() of the last look at the exhaust part
+re::Gearbox g_box;
+double g_lastTick = -10;    // AudioNow() of the last physics step of g_veh
+int g_lastCamMode = -1;
+double g_t100 = -1;         // 0-100 km/h timer (s), -1 = off
+int g_lastLoggedGear = 99;
+double g_statT = 0;
+
+// Where the sound comes from on this model (the demo's three sources), car frame (right, up, back), and the height of
+// the model's origin above the ground. CModelInfo::ms_modelInfoPtrs (0xA9B0C8); CBaseModelInfo +0x14 colmodel
+// (bounding box min +0, max +0xC); CVehicleModelInfo +0x5C vehicle structure, its dummies from +0 (6 exhaust, 7 engine).
+struct Sources {
+  re::V3 src[3];
+  double originHeight = 0.5;
+};
+Sources g_srcs;  // the player's car
+void SetUpSources(uint8_t* veh, Sources& S, bool log) {
+  const int model = At<int16_t>(veh, V_Model);
+  // the table itself is at 0xA9B0C8 (an array of pointers, not a pointer to one)
+  const uint8_t* mi = (model >= 0 && model < 20000) ? reinterpret_cast<uint8_t* const*>(0xA9B0C8)[model] : nullptr;
+  const uint8_t* col = mi ? At<uint8_t*>(mi, 0x14) : nullptr;
+  const uint8_t* vs = mi ? At<uint8_t*>(mi, 0x5C) : nullptr;
+  float mn[3] = {-0.9f, -2.2f, -0.6f}, mx[3] = {0.9f, 2.2f, 0.8f};
+  if (col) {
+    for (int k = 0; k < 3; k++) { mn[k] = At<float>(col, 4 * k); mx[k] = At<float>(col, 0xC + 4 * k); }
+  }
+  const float len = mx[1] - mn[1], h = mx[2] - mn[2];
+  auto inBox = [&](const float* p) {
+    for (int k = 0; k < 3; k++) if (!(p[k] > mn[k] - 0.5f && p[k] < mx[k] + 0.5f)) return false;
+    return std::fabs(p[0]) + std::fabs(p[1]) + std::fabs(p[2]) > 0.01f;
+  };
+  const float* exD = vs ? reinterpret_cast<const float*>(vs + 6 * 12) : nullptr;
+  const float* enD = vs ? reinterpret_cast<const float*>(vs + 7 * 12) : nullptr;
+  const bool exOk = exD && inBox(exD) && exD[1] < 0, enOk = enD && inBox(enD);
+  // model frame: x right, y forward, z up
+  float ex[3] = {0, mn[1] + 0.1f, mn[2] + 0.3f};
+  if (exOk) for (int k = 0; k < 3; k++) ex[k] = exD[k];
+  // the car's own place for it (vehicles.json "exhaustAt"), as shares of its box
+  const auto mc = g_modelCar.find(model);
+  const bool own = mc != g_modelCar.end() && mc->second->exhaustSet;
+  if (own) {
+    const float* a = mc->second->exhaustAt;
+    ex[0] = a[0] * mx[0];
+    ex[1] = mx[1] - a[1] * len;
+    ex[2] = mn[2] + a[2] * h;
+  }
+  const float frontAxle = mx[1] - 0.2f * len;
+  float en[3] = {0, frontAxle - 0.1f, mn[2] + std::max(0.35f, 0.42f * h)};
+  if (enOk) for (int k = 0; k < 3; k++) en[k] = enD[k];
+  // a front engine breathes at the front (grille, scoop); a mid or rear engine (the Bullet, the Infernus, the Comet,
+  // a bus...) on top of itself, under its cover: its engine frame is behind the middle of the car
+  const bool frontEngine = en[1] > (mn[1] + mx[1]) / 2 - 0.1f * len;
+  const float in[3] = {0, frontEngine ? std::max(en[1] + 0.3f, mx[1] - 0.08f * len) : en[1],
+                       frontEngine ? mn[2] + std::max(0.5f, 0.6f * h) : std::min(mx[2] - 0.1f, en[2] + 0.35f)};
+  auto local = [](const float* p) { return re::V3{p[0], p[2], -p[1]}; };
+  S.src[0] = local(ex);
+  S.src[1] = local(in);
+  S.src[2] = local(en);
+  S.originHeight = std::max(0.2f, -mn[2]);
+  if (!log) return;
+  Log("sound sources (right, up, back): exhaust %.2f %.2f %.2f (%s), intake %.2f %.2f %.2f (%s), engine %.2f %.2f %.2f (%s), origin %.2f m above the ground",
+      S.src[0].x, S.src[0].y, S.src[0].z, own ? "vehicles.json" : exOk ? "dummy" : "box", S.src[1].x, S.src[1].y, S.src[1].z, frontEngine ? "front" : "on the engine", S.src[2].x, S.src[2].y,
+      S.src[2].z, enOk ? "dummy" : "box", S.originHeight);
+}
+
+// a model the game laid out differently (another mod) must not take the game down: default sources then
+void SetUpSourcesSafe(uint8_t* veh, Sources& S, bool log) {
+  __try {
+    SetUpSources(veh, S, log);
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    S.src[0] = {0.4, -0.25, 2.2};
+    S.src[1] = {0, 0.25, -1.8};
+    S.src[2] = {0, 0.1, -1.3};
+    S.originHeight = 0.5;
+    if (log) Log("sound sources: the model could not be read, default positions");
+  }
+}
+
+// The gearbox for this car: the profile's ratios and engine, geared and scaled against the game's gearbox of this
+// handling (top gear on the limiter just below the game's top speed, same full-throttle run time as vanilla).
+void SetUpGearbox(uint8_t* veh, int prof, re::Gearbox& box, bool log, bool gamePush) {
+  const grw::CarSpec& sp = g_profiles[size_t(prof)];
+  const uint8_t* tr = At<uint8_t*>(veh, V_Handling) + 0x2C;  // cTransmission
+  const int nv = std::max<int>(1, At<uint8_t>(tr, 0x4A));
+  const uint32_t flags = At<uint32_t>(tr, 0x4C);
+  re::GearboxSpec gs;
+  for (size_t i = 2; i < sp.gears.size(); i++) gs.ratios.push_back(sp.gears[i]);
+  if (gs.ratios.empty()) gs.ratios = {3.0, 2.0, 1.4, 1.0, 0.8};
+  gs.reverse = sp.gears.empty() ? 3.3 : std::fabs(sp.gears[0]);
+  gs.wheelRadius = sp.wheelRadius > 0.1 ? sp.wheelRadius : 0.31;
+  gs.idle = sp.idleRpm;
+  gs.redline = sp.redlineRpm;
+  gs.limiter = std::max(sp.limiterRpm, sp.redlineRpm + 50);
+  // the car's own gearbox (torque converter, dual clutch or a manual shifted for you) and the way it is driven
+  re::ApplyTransmission(gs, g_cat.boxes[size_t(prof)], sp);
+  gs.finalDrive = sp.finalDrive;
+  for (const auto& p : sp.torqueCurve) gs.torque.push_back({p[0], p[1]});
+  gs.turbo = sp.turbo;
+  gs.spoolStart = sp.turboSpool[0];
+  gs.spoolRange = sp.turboSpool[1];
+  gs.boostBar = sp.turboBoost;
+  // the game's gearbox of this handling (cTransmission: gears[g] = {max speed, up-shift, down-shift}, 1/50 s units)
+  re::GameGears game;
+  game.n = std::min(nv, 6);
+  game.k = (flags & 1) ? 5 : (flags & 2) ? 4 : 3;
+  game.vmax = At<float>(tr, 0x58) * 50.0;
+  for (int g = 0; g <= game.n; g++) {
+    game.maxV[g] = At<float>(tr, g * 0xC) * 50.0;
+    game.up[g] = At<float>(tr, g * 0xC + 4) * 50.0;
+  }
+  box.setSpec(gs);
+  const re::Calibration c = box.calibrate(game, g_limiterAtTop, g_fdScale, gamePush);
+  const int no = int(gs.ratios.size());
+  if (!log) return;
+  Log("car model %d -> %s: %d gears (game: %d, k=%d, top speed %.0f km/h), final drive %.2f x %.3f = %.2f, "
+      "limiter in top gear at %.0f km/h, push scale %.3f, torque %s%s, %s (shifts %.2f / %.2f s)",
+      At<int16_t>(veh, V_Model), sp.id.c_str(), no, nv, game.k, game.vmax * 3.6, sp.finalDrive, c.fdScale, c.finalDrive,
+      c.limiterKmh, c.forceK, gs.torque.empty() ? "flat (no curve)" : "curve", gs.turbo ? " + turbo" : "",
+      re::BoxName(gs.kind), gs.upTime, gs.downTime);
+  char line[256];
+  int n = 0;
+  for (int g = 1; g < no && n < 200; g++) n += snprintf(line + n, sizeof line - n, " %.0f", 0.97 * gs.redline / box.wheelRpm(g, 1.0) * 3.6);
+  Log("  full-throttle up-shifts at (km/h):%s", line);
+  n = 0;
+  for (int j = 1; j < nv && n < 200; j++) n += snprintf(line + n, sizeof line - n, " %.0f", game.up[j] * 3.6);
+  Log("  the game's up-shifts at (km/h):%s", line);
+}
+
+// ---- the vanilla engine sounds to mute: the audio entities of the cars we make the sound of (game thread only)
+struct Mute {
+  void* ent;
+  double t;  // AudioNow() of its car's last physics step
+};
+std::vector<Mute> g_mutes;
+void MuteSet(void* ent, double now) {
+  if (!g_muteVanilla) return;
+  for (Mute& m : g_mutes)
+    if (m.ent == ent) { m.t = now; return; }
+  g_mutes.push_back({ent, now});
+}
+void MuteClear(void* ent) {
+  for (size_t i = 0; i < g_mutes.size(); i++)
+    if (g_mutes[i].ent == ent) { g_mutes.erase(g_mutes.begin() + long(i)); return; }
+}
+void StopVoice(uint8_t* veh) {
+  MuteClear(veh + V_Audio);
+  re::EngineFrame f;
+  f.key = reinterpret_cast<uintptr_t>(veh);
+  f.active = false;
+  re::AudioPush(f);
+}
+
+void Release() {
+  if (!g_veh) return;
+  Log("car released");
+  StopVoice(g_veh);
+  g_veh = nullptr;
+  g_prof = -1;
+}
+
+// ---- where a car and the camera are
+double CamDist(uint8_t* veh) {
+  const float* m = At<float*>(veh, V_Matrix);
+  const float* cam = Mem<float*>(ADDR_Camera + 0x14);
+  if (!m || !cam) return 1e9;
+  return std::sqrt((m[12] - cam[12]) * (m[12] - cam[12]) + (m[13] - cam[13]) * (m[13] - cam[13]) + (m[14] - cam[14]) * (m[14] - cam[14]));
+}
+// CWorld::GetIsLineOfSightClear(from, to, buildings, vehicles, peds, objects, dummies, seeThrough, ignoreCamera)
+struct GVec { float x, y, z; };
+using LosFn = bool(__cdecl*)(const GVec&, const GVec&, bool, bool, bool, bool, bool, bool, bool);
+const LosFn GameLineOfSight = reinterpret_cast<LosFn>(0x56A490);
+
+// The tunnel around the camera, from the game's line-of-sight test on the scenery (buildings and the ground): a ceiling
+// within 16 m and walls on most sides within 20 m (a tunnel is open at its ends; a bridge has no walls, a street no
+// ceiling). Probed ~4 times a second, for every voice; tunnelW: the mean distance to the walls found. Game thread only.
+double g_tunnel = 0, g_tunnelW = 10, g_tunnelT = -1;
+void ProbeTunnel(const float* cam, double now) {
+  if (g_tunnelT >= 0 && now - g_tunnelT < 0.25 && now >= g_tunnelT) return;
+  g_tunnelT = now;
+  const GVec c{cam[12], cam[13], cam[14]};
+  auto clear = [&](float dx, float dy, float dz) {
+    const GVec e{c.x + dx, c.y + dy, c.z + dz};
+    return GameLineOfSight(c, e, true, false, false, false, false, true, false);
+  };
+  double roof = 0;
+  if (!clear(0, 0, 8)) roof = 1;
+  else if (!clear(0, 0, 16)) roof = 0.7;
+  if (roof == 0) { g_tunnel = 0; return; }
+  static const float kR[3] = {5, 10, 20};
+  int walls = 0;
+  double wsum = 0;
+  for (int k = 0; k < 8; k++) {
+    const float a = float(k * 3.14159265 / 4), ux = std::cos(a), uy = std::sin(a);
+    for (float r : kR)
+      if (!clear(ux * r, uy * r, 0)) { walls++; wsum += r * 0.75; break; }
+  }
+  g_tunnel = roof * std::clamp((walls - 3) / 3.0, 0.0, 1.0);
+  if (walls) g_tunnelW = wsum / walls;
+}
+
+void FillPose(re::Pose& ps, uint8_t* veh, const Sources& S, bool inside) {
+  const float* m = At<float*>(veh, V_Matrix);
+  const float* cam = Mem<float*>(ADDR_Camera + 0x14);
+  if (cam && g_tunnelOn) {
+    ProbeTunnel(cam, re::AudioNow());
+    ps.tunnel = g_tunnel;
+    ps.tunnelW = g_tunnelW;
+  }
+  ps.exterior = !inside && m && cam;
+  if (!ps.exterior) return;
+  // matrices: right +0, forward +0x10, up +0x20, position +0x30
+  ps.car = {m[12], m[13], m[14]};
+  ps.right = {m[0], m[1], m[2]};
+  ps.up = {m[8], m[9], m[10]};
+  ps.back = {-m[4], -m[5], -m[6]};
+  ps.lis = {cam[12], cam[13], cam[14]};
+  const double fx = cam[4], fy = cam[5], fz = cam[6], ux = cam[8], uy = cam[9], uz = cam[10];
+  re::V3 r{fy * uz - fz * uy, fz * ux - fx * uz, fx * uy - fy * ux};  // forward x up
+  const double rl = std::sqrt(r.x * r.x + r.y * r.y + r.z * r.z);
+  ps.lisRight = rl > 1e-6 ? re::V3{r.x / rl, r.y / rl, r.z / rl} : re::V3{cam[0], cam[1], cam[2]};
+  ps.groundZ = m[14] - S.originHeight * std::max(0.3f, m[10]);
+  for (int k = 0; k < 3; k++) ps.src[k] = S.src[k];
+  ps.inAxis = {0, 0, -1};  // the intake breathes forwards
+}
+// the synth's state from the gearbox's
+void FillFrame(re::EngineFrame& f, uint8_t* veh, int prof, const re::GearboxIn& in, const re::GearboxOut& o) {
+  f.key = reinterpret_cast<uintptr_t>(veh);
+  f.active = true;
+  f.profile = prof;
+  f.rpm = o.rpm;
+  f.throttle = o.throttle;
+  f.load = o.load;
+  f.outRev = o.outRev;
+  f.speed = in.v;
+  f.synthGear = o.synthGear;
+  f.limiter = o.limiter;
+  f.turbo = o.turbo;
+  f.shiftCount = o.shiftCount;
+  f.shiftUp = o.lastShiftUp;
+  f.shiftTime = o.lastShiftTime;
+  f.shiftKind = o.shiftKind;
+  f.flatShift = o.flatShift;
+  f.pedal = std::fabs(in.gas);
+}
+re::GearboxIn GearIn(uint8_t* veh, double dt, float gas, uint8_t vanillaGear, float vel, uint8_t wheelsOnGround, uint8_t cheat) {
+  re::GearboxIn in;
+  in.dt = dt;
+  in.v = vel * 50.0;
+  in.gas = gas;
+  in.brake = At<float>(veh, V_Brake);
+  in.onGround = wheelsOnGround > 0;
+  in.vanillaGear = vanillaGear;
+  in.cheat = cheat;
+  in.handbrake = (At<uint8_t>(veh, V_Flags) & 0x20) != 0;  // CVehicle bIsHandbrakeOn
+  return in;
+}
+
+// ---- traffic: the nearest cars somebody else drives get the synth too. Their gearbox only listens: the gear and the
+// revs come from their speed and pedal, and their push stays the game's (AI driving is never changed).
+struct TrafficCar {
+  int model = -1, prof = -1;
+  re::Gearbox box;
+  Sources src;
+  double seen = 0, dist = 1e9;
+  bool voiced = false;
+  uint32_t hookFrame = 0x80000000u;  // the last frame the drive hook saw it
+  bool havePos = false;              // the path cars: where it was last frame, its speed and how fast that changes
+  double pos[3] = {0, 0, 0}, lastV = 0, acc = 0;
+  uint32_t ms = 0;  // the game clock when pos was taken
+  bool hidden = false;  // the scenery hides it from the camera
+};
+std::map<uint8_t*, TrafficCar> g_traffic;
+bool g_trafficOn = true;
+int g_trafficCars = 4, g_trafficCap = 4;
+double g_trafficDist = 50, g_trafficGain = 1;
+double g_selT = 0, g_capT = 0;
+int g_trafficLogged = 0;
+
+void TrafficStop(uint8_t* veh, TrafficCar& t) {
+  if (!t.voiced) return;
+  t.voiced = false;
+  StopVoice(veh);
+}
+
+// every 0.2 s: the nearest cars (within the distance, the ones already heard a little favoured) get a voice
+void TrafficSelect(double now) {
+  g_selT = now;
+  // the audio thread's budget: fewer traffic cars while it is busy
+  if (now - g_capT > 1) {
+    g_capT = now;
+    const double cpu = re::AudioCpu();
+    if (cpu > 55 && g_trafficCap > 0) {
+      g_trafficCap--;
+      Log("synth at %.0f %% of a core: %d traffic cars at most", cpu, g_trafficCap);
+    } else if (cpu < 35 && g_trafficCap < g_trafficCars) g_trafficCap++;
+  }
+  std::vector<std::pair<double, uint8_t*>> cands;
+  for (auto it = g_traffic.begin(); it != g_traffic.end();) {
+    TrafficCar& t = it->second;
+    if (now - t.seen > 1.0) {  // gone (deleted, or its engine off)
+      TrafficStop(it->first, t);
+      it = g_traffic.erase(it);
+      continue;
+    }
+    if (now - t.seen < 0.3 && t.dist < g_trafficDist) cands.push_back({t.dist * (t.voiced ? 0.8 : 1.0), it->first});
+    ++it;
+  }
+  std::sort(cands.begin(), cands.end());
+  std::set<uint8_t*> keep;
+  for (size_t i = 0; i < cands.size() && int(i) < g_trafficCap; i++) keep.insert(cands[i].second);
+  for (auto& [veh, t] : g_traffic) {
+    if (!keep.count(veh)) TrafficStop(veh, t);
+    else if (!t.voiced) {
+      t.voiced = true;
+      if (g_trafficLogged < 20) {
+        g_trafficLogged++;
+        Log("traffic car %d -> %s at %.0f m", t.model, g_profiles[size_t(t.prof)].id.c_str(), t.dist);
+      }
+    }
+  }
+}
+
+uint32_t Frame() { return Mem<uint32_t>(0xB7CB4C); }  // CTimer::m_FrameCounter
+
+// the car followed (set up the first time it comes near), or null
+TrafficCar* TrafficFollow(uint8_t* veh, double now) {
+  if (now - g_selT > 0.2) TrafficSelect(now);
+  auto found = g_traffic.find(veh);
+  const int model = At<int16_t>(veh, V_Model);
+  auto mc = g_modelCar.find(model);
+  if (mc == g_modelCar.end() || !At<void*>(veh, V_Driver)) {  // no engine of ours, or nobody at the wheel
+    if (found != g_traffic.end()) {
+      TrafficStop(veh, found->second);
+      g_traffic.erase(found);
+    }
+    return nullptr;
+  }
+  const double dist = CamDist(veh);
+  if (found == g_traffic.end()) {
+    if (dist > g_trafficDist * 1.2) return nullptr;
+    found = g_traffic.emplace(veh, TrafficCar{}).first;
+  }
+  TrafficCar& t = found->second;
+  if (t.model != model) {  // a new car, or another car at the same address
+    TrafficStop(veh, t);
+    t = TrafficCar{};
+    t.model = model;
+    t.prof = mc->second->stock;
+    SetUpGearbox(veh, t.prof, t.box, false, true);
+    SetUpSourcesSafe(veh, t.src, false);
+  }
+  t.seen = now;
+  t.dist = dist;
+  return &t;
+}
+
+
+// A car the scenery hides from the camera (buildings and the ground: a wall, a tunnel under the camera): tested a few
+// times a second, eased over ~0.3 s (a car coming round a corner). 0 in view .. 1 hidden. Game thread only.
+struct Hide { double occl = 0, occlT = 0, losT = -1, at = 0; };
+std::map<uint8_t*, Hide> g_hide;
+double g_hidePurge = 0;
+double Hidden(uint8_t* veh, double now, double maxDist = 1e9) {
+  const float* m = At<float*>(veh, V_Matrix);
+  const float* cam = Mem<float*>(ADDR_Camera + 0x14);
+  if (!m || !cam) return 0;
+  const double dx = m[12] - cam[12], dy = m[13] - cam[13], dz = m[14] - cam[14];
+  if (dx * dx + dy * dy + dz * dz > maxDist * maxDist) return 0;
+  Hide& h = g_hide[veh];
+  const bool first = h.losT < 0;
+  if (first || now - h.losT > 0.15 || now < h.losT) {
+    h.losT = now;
+    const GVec a{cam[12], cam[13], cam[14]}, c{m[12], m[13], m[14] + 0.6f};
+    h.occlT = GameLineOfSight(a, c, true, false, false, false, false, true, false) ? 0 : 1;
+  }
+  if (first) h.occl = h.occlT;
+  else if (now != h.at) h.occl += (h.occlT - h.occl) * std::min(1.0, std::clamp(now - h.at, 0.0, 0.3) / 0.3);
+  h.at = now;
+  if (now - g_hidePurge > 2) {  // forget the cars not heard for a while (their address may be another car's next)
+    g_hidePurge = now;
+    for (auto it = g_hide.begin(); it != g_hide.end();) it = now - it->second.at > 2 ? g_hide.erase(it) : std::next(it);
+  }
+  return h.occl;
+}
+
+void TrafficSound(uint8_t* veh, TrafficCar& t, const re::GearboxIn& in, const re::GearboxOut& o, double now) {
+  if (!t.voiced) return;
+  re::EngineFrame f;
+  FillFrame(f, veh, t.prof, in, o);
+  f.gain = g_trafficGain;
+  FillPose(f.pose, veh, t.src, false);
+  if (f.pose.exterior) {
+    f.pose.occl = Hidden(veh, now);
+    t.hidden = f.pose.occl > 0.5;
+  }
+  re::AudioPush(f);
+  MuteSet(veh + V_Audio, now);
+}
+
+// a car with full physics: the drive hook has its pedal and speed
+float OnTraffic(uint8_t* veh, float thrust, float gas, uint8_t vanillaGear, float vel, uint8_t wheelsOnGround, uint8_t cheat) {
+  const double now = re::AudioNow();
+  TrafficCar* t = TrafficFollow(veh, now);
+  if (!t) return thrust;
+  t->hookFrame = Frame();
+  t->lastV = vel * 50.0;
+  t->havePos = false;
+  const re::GearboxIn in = GearIn(veh, TimeStep() * 0.02, gas, vanillaGear, vel, wheelsOnGround, cheat);
+  TrafficSound(veh, *t, in, t->box.step(in), now);
+  return thrust;  // the game's push: AI driving is left alone
+}
+
+// Most traffic never reaches the drive hook: a car on its path with nobody near it is "simple" (CAutomobile::ProcessAI,
+// vtable +0x108, moves it along the path and skips the physics) until something hits it. Once a frame, every car with
+// its engine on and somebody at the wheel is looked at here; the ones the hook did not see get their speed from how far
+// they moved, and a pedal guessed from how fast that speed changes.
+uint32_t g_scanFrame = 0;
+
+// The car he left with its engine running: once it stands still the game puts its physics to sleep and stops calling
+// the drive hook. Its engine still runs, so it keeps its voice (idling) and the game's engine sound stays muted.
+void ParkedTick(uint8_t* objs, const int8_t* used, int size, double now) {
+  if (!g_veh || g_prof < 0 || now - g_lastTick < 0.1) return;  // the drive hook steps it
+  // still in the pool, and the same car (a car streamed out leaves its slot)
+  const ptrdiff_t off = g_veh - objs;
+  if (off < 0 || off % 0xA18 != 0 || off / 0xA18 >= size || used[off / 0xA18] < 0) {
+    g_veh = nullptr;
+    g_prof = -1;
+    return;
+  }
+  if (!(At<uint8_t>(g_veh, V_Flags) & 0x10) || (At<uint8_t>(g_veh, 0x36) >> 3) == 5 || CamDist(g_veh) > 90) {
+    Release();  // engine off, wrecked, or far away
+    return;
+  }
+  re::GearboxIn in;
+  in.dt = TimeStep() * 0.02;
+  in.v = 0;
+  in.gas = 0;
+  in.brake = 0;
+  in.onGround = true;
+  in.vanillaGear = 1;
+  const re::GearboxOut& o = g_box.step(in);
+  re::EngineFrame f;
+  FillFrame(f, g_veh, g_prof, in, o);
+  // he may still sit in it (a car standing still sleeps with him inside too): his in-car view then
+  FillPose(f.pose, g_veh, g_srcs, FindPlayerVehicle(-1, false) == g_veh && CamMode() == 16);
+  re::AudioPush(f);
+  MuteSet(g_veh + V_Audio, now);
+}
+double g_scanLogT = 0;
+void TrafficScan() {
+  const uint32_t frame = Frame();
+  if (frame == g_scanFrame) return;
+  g_scanFrame = frame;
+  if (TimeStep() <= 0) return;  // paused
+  const uint32_t ms = Mem<uint32_t>(0xB7CB84);  // CTimer::m_snTimeInMilliseconds
+  const uint8_t* pool = Mem<uint8_t*>(0xB74494);  // CPools::ms_pVehiclePool
+  if (!pool) return;
+  uint8_t* objs = At<uint8_t*>(pool, 0);
+  const int8_t* used = At<int8_t*>(pool, 4);  // the byte map: bit 7 set = a free slot
+  const int size = At<int>(pool, 8);
+  if (!objs || !used || size <= 0 || size > 1000) return;
+  const double now = re::AudioNow();
+  ParkedTick(objs, used, size, now);
+  if (!g_trafficOn) return;
+  uint8_t* player = FindPlayerVehicle(-1, false);
+  for (int i = 0; i < size; i++) {
+    if (used[i] < 0) continue;
+    uint8_t* veh = objs + size_t(i) * 0xA18;  // sizeof(CVehicle) in the pool
+    if (veh == g_veh || veh == player) continue;
+    if (!(At<uint8_t>(veh, V_Flags) & 0x10) || (At<uint8_t>(veh, 0x36) >> 3) == 5) continue;  // engine off, or wrecked
+    const float* m = At<float*>(veh, V_Matrix);
+    if (!m) continue;
+    auto it = g_traffic.find(veh);
+    if (it != g_traffic.end() && frame - it->second.hookFrame < 3) continue;  // full physics: the hook steps it
+    if (it == g_traffic.end() && CamDist(veh) > g_trafficDist * 1.2) continue;
+    TrafficCar* t = TrafficFollow(veh, now);
+    if (!t) continue;
+    // its speed along its nose, from how far it moved (the game's own speed is not kept up on the path)
+    // measured over the game clock, not the time step: with several physics steps a frame (Renewed120) the step is
+    // shorter than the time the car moved in
+    const double dx = m[12] - t->pos[0], dy = m[13] - t->pos[1], dz = m[14] - t->pos[2];
+    const double dt = (ms - t->ms) * 0.001;
+    if (t->havePos && dt < 0.004) continue;  // the clock has not moved on enough yet: measure over a longer stretch
+    const bool jump = !t->havePos || dt > 0.25 || dx * dx + dy * dy + dz * dz > 25;
+    t->pos[0] = m[12], t->pos[1] = m[13], t->pos[2] = m[14];
+    t->ms = ms;
+    if (jump) {
+      t->havePos = true;
+      continue;
+    }
+    const double fwd = (dx * m[4] + dy * m[5] + dz * m[6]) / dt;
+    const double v = t->lastV + (fwd - t->lastV) * std::min(1.0, dt / 0.2);
+    t->acc += ((v - t->lastV) / dt - t->acc) * std::min(1.0, dt / 0.5);
+    t->lastV = v;
+    // the pedal it would need: a push to speed up, a little to hold a cruise, the brake to slow down. Traffic drives
+    // gently: the pedal stays below 0.7 (no kickdown to the limiter)
+    double gas = 0, brake = 0;
+    if (t->acc > 0.4) gas = std::min(0.7, 0.25 + t->acc / 5.0);
+    else if (std::fabs(v) > 2) gas = t->acc > -0.8 ? 0.15 : 0.0;
+    if (t->acc < -1.5) brake = std::min(1.0, -t->acc / 6.0);
+    if (v < -0.5) gas = -gas;
+    re::GearboxIn in;
+    in.dt = dt;
+    in.v = v;
+    in.gas = gas;
+    in.brake = brake;
+    in.onGround = true;
+    in.vanillaGear = v < -0.5 ? 0 : std::max<int>(1, At<uint8_t>(veh, V_Gear));
+    in.cheat = 0;
+    in.handbrake = false;
+    const re::GearboxOut& o = t->box.step(in);
+    if (g_log && t->voiced && now - g_scanLogT > 2) {
+      g_scanLogT = now;
+      Log("path car %d: %.0f km/h, accel %.1f m/s2, pedal %.2f, brake %.2f, gear %d, %.0f rpm, %.0f m away%s (step %.4f s, "
+          "clock %.4f s)", t->model, v * 3.6, t->acc, gas, brake, o.gear, o.rpm, t->dist, t->hidden ? ", hidden" : "",
+          TimeStep() * 0.02, dt);
+    }
+    TrafficSound(veh, *t, in, o, now);
+  }
+}
+
+// ---- cTransmission::CalculateDriveAcceleration, called at 0x6B27F4 by CAutomobile::ProcessControl -------------------
+using DriveFn = float(__thiscall*)(void*, float*, uint8_t*, float*, float*, float*, float*, uint8_t, uint8_t);
+DriveFn g_origDrive = nullptr;
+
+float OnDrive(uint8_t* veh, float thrust, float gas, uint8_t vanillaGear, float vel, uint8_t wheelsOnGround, uint8_t cheat) {
+  void* ped = PlayerPed();
+  const bool playerDrives = ped && veh == FindPlayerVehicle(-1, false) && At<void*>(veh, V_Driver) == ped;
+  if (playerDrives) {
+    auto it = g_modelCar.find(At<int16_t>(veh, V_Model));
+    if (it == g_modelCar.end()) {
+      if (veh == g_veh) Release();
+      return thrust;
+    }
+    if (veh != g_veh) {
+      std::string part;
+      Release();  // the car he left, engine running
+      // a traffic car he takes: its voice goes on, with his gearbox now
+      if (auto tr = g_traffic.find(veh); tr != g_traffic.end()) g_traffic.erase(tr);
+      g_veh = veh;
+      g_prof = ProfileFor(veh, *it->second, &part, -1);
+      g_partCheck = re::AudioNow();
+      // this car's line now, its other lines next (no gap when it gets tuned)
+      std::vector<int> lines{g_prof, it->second->stock};
+      for (const auto& [name, p] : it->second->parts) lines.push_back(p);
+      re::AudioPrepare(lines);
+      SetUpGearbox(veh, g_prof, g_box, true, g_vanillaDrive);  // the exhaust line does not change the gearbox: set up once per car
+      SetUpSourcesSafe(veh, g_srcs, true);
+      g_t100 = -1;
+      if (!part.empty()) Log("exhaust part %s -> %s", part.c_str(), g_profiles[size_t(g_prof)].id.c_str());
+    } else if (re::AudioNow() - g_partCheck > 0.5) {  // tuned in a garage: the exhaust line changes the sound
+      std::string part;
+      g_partCheck = re::AudioNow();
+      if (const int p = ProfileFor(veh, *it->second, &part, g_prof); p != g_prof) {
+        g_prof = p;
+        Log("exhaust part %s -> %s", part.empty() ? "(stock)" : part.c_str(), g_profiles[size_t(p)].id.c_str());
+      }
+    }
+  } else if (veh != g_veh) {
+    return g_trafficOn ? OnTraffic(veh, thrust, gas, vanillaGear, vel, wheelsOnGround, cheat) : thrust;
+  } else if (At<void*>(veh, V_Driver) && At<void*>(veh, V_Driver) != ped) {
+    Release();  // somebody else drives it now
+    return thrust;
+  }
+  const double now = re::AudioNow();
+  const double dt = TimeStep() * 0.02;
+  if (!playerDrives && CamDist(veh) > 90) {
+    Release();
+    return thrust;
+  }
+
+  const re::GearboxIn in = GearIn(veh, dt, playerDrives ? gas : 0, vanillaGear, vel, wheelsOnGround, cheat);
+  const re::GearboxOut& o = g_box.step(in);
+  if (playerDrives && !g_vanillaDrive) thrust *= float(o.thrustMul);
+
+  // 0-100 km/h
+  if (playerDrives) {
+    if (in.v < 0.5 && gas > 0.5) g_t100 = 0;
+    else if (g_t100 >= 0) {
+      if (gas < 0.5) g_t100 = -1;
+      else {
+        g_t100 += dt;
+        if (in.v >= 100 / 3.6) {
+          Log("0-100 km/h: %.2f s", g_t100);
+          g_t100 = -1;
+        }
+      }
+    }
+  }
+
+  // where it is heard from
+  re::EngineFrame f;
+  FillFrame(f, veh, g_prof, in, o);
+  const int mode = CamMode();
+  const bool inside = playerDrives && mode == 16;  // MODE_1STPERSON: the bonnet / bumper view, the demo's in-car mix
+  FillPose(f.pose, veh, g_srcs, inside);
+  re::AudioPush(f);
+  g_lastTick = now;
+  MuteSet(veh + V_Audio, now);
+
+  if (g_log) {
+    if (mode != g_lastCamMode) { Log("camera mode %d", mode); g_lastCamMode = mode; }
+    if (o.gear != g_lastLoggedGear) {
+      Log("gear %d at %.0f km/h, %.0f rpm, pedal %.2f, lock-up %.2f, game gear %d", o.gear, in.v * 3.6, o.rpm, gas, o.lockup,
+          vanillaGear);
+      g_lastLoggedGear = o.gear;
+    }
+    if (now - g_statT > 10) {
+      g_statT = now;
+      Log("[10 s] %.0f km/h, gear %d, %.0f rpm, thrust x%.2f, torque %.0f Nm, boost %.2f, synth %.1f %% of a core, %d voices "
+          "(%d traffic cars near, %d at most), game SFX volume %.2f",
+          in.v * 3.6, o.gear, o.rpm, o.thrustMul, o.torque, o.boost, re::AudioCpu(), re::AudioVoices(), int(g_traffic.size()),
+          g_trafficCap, GameSfxVolume());
+    }
+  }
+  return thrust;
+}
+
+float __fastcall DriveHook(void* tr, void*, float* gas, uint8_t* gear, float* gcc, float* vel, float* in1, float* in2,
+                           uint8_t wheelsOnGround, uint8_t cheat) {
+  const float thrust = g_origDrive(tr, gas, gear, gcc, vel, in1, in2, wheelsOnGround, cheat);
+  if (!gear || !gas || !vel || g_modelCar.empty()) return thrust;
+  return OnDrive(gear - V_Gear, thrust, *gas, *gear, *vel, wheelsOnGround, cheat);
+}
+DriveFn g_origBikeDrive = nullptr;
+float __fastcall BikeDriveHook(void* tr, void*, float* gas, uint8_t* gear, float* gcc, float* vel, float* in1, float* in2,
+                               uint8_t wheelsOnGround, uint8_t cheat) {
+  const float thrust = g_origBikeDrive(tr, gas, gear, gcc, vel, in1, in2, wheelsOnGround, cheat);
+  if (!gear || !gas || !vel || g_modelCar.empty()) return thrust;
+  return OnDrive(gear - V_Gear, thrust, *gas, *gear, *vel, wheelsOnGround, cheat);
+}
+
+// ---- CAESound::CalculateVolume, called for every sound at 0x4F041A by CAESoundManager::Service ---------------------
+// The engine sounds of the synthesized cars get no volume; its other sounds are left alone.
+using CalcFn = void(__thiscall*)(void*);
+CalcFn g_origCalc = nullptr;
+std::map<int, int> g_seenEngine;  // log: slot << 16 | sfx -> engine index
+void __fastcall CalcHook(uint8_t* s) {
+  g_origCalc(s);
+  if (!g_modelCar.empty()) TrafficScan();
+  void* ent = At<void*>(s, S_Entity);
+  // the game's own sounds of a car the scenery hides (its horn, its siren, its engine if not ours): quieter, as ours
+  // (the game has no occlusion: cars in a tunnel under the camera honked as if next to it)
+  if (g_occludeGame && ent) {
+    uint8_t* veh = static_cast<uint8_t*>(ent) - V_Audio;
+    if (At<void*>(ent, 4) == veh && (At<uint8_t>(veh, 0x36) & 7) == 2 && veh != FindPlayerVehicle(-1, false)) {
+      const double k = Hidden(veh, re::AudioNow(), 150);
+      if (k > 0.001) At<float>(s, S_FinalVolume) -= float(18 * k);
+    }
+  }
+  if (g_mutes.empty()) return;
+  const Mute* mu = nullptr;
+  for (const Mute& m : g_mutes)
+    if (m.ent == ent) { mu = &m; break; }
+  if (!mu || re::AudioNow() - mu->t > 1.0) return;
+  for (int i = 0; i < 12; i++) {
+    if (At<uint8_t*>(ent, AE_EngineSounds + 8 * i + 4) != s) continue;
+    At<float>(s, S_FinalVolume) = -100.0f;
+    if (g_log && g_seenEngine.size() < 64) {
+      const int key = (At<int16_t>(s, S_Slot) << 16) | uint16_t(At<int16_t>(s, S_Sfx));
+      if (!g_seenEngine.count(key)) {
+        g_seenEngine[key] = i;
+        Log("vanilla engine sound muted: engine slot %d (type %d), bank slot %d, sfx %d", i, At<int>(ent, AE_EngineSounds + 8 * i),
+            At<int16_t>(s, S_Slot), At<int16_t>(s, S_Sfx));
+      }
+    }
+    return;
+  }
+}
+
+void LogV(const char* fmt, ...) {
+  char buf[512];
+  va_list a;
+  va_start(a, fmt);
+  vsnprintf(buf, sizeof buf, fmt, a);
+  va_end(a);
+  Log("%s", buf);
+}
+
+void Init(HMODULE self) {
+  wchar_t path[MAX_PATH];
+  GetModuleFileNameW(self, path, MAX_PATH);
+  if (wchar_t* dot = wcsrchr(path, L'.')) *dot = 0;
+  swprintf_s(g_ini, L"%s.ini", path);
+  swprintf_s(g_logPath, L"%s.log", path);
+  wcscpy_s(g_dir, path);
+  if (wchar_t* sl = wcsrchr(g_dir, L'\\')) *sl = 0;
+  g_log = GetPrivateProfileIntW(L"RenewedEngine", L"Log", 1, g_ini) != 0;
+  if (g_log) { FILE* f = nullptr; if (_wfopen_s(&f, g_logPath, L"w") == 0 && f) fclose(f); }
+  Log("RenewedEngine");
+  if (const uint32_t sig = ExeSignature(); sig != 0x94BF) {
+    Log("this gta_sa.exe is not version 1.0 US (0x82457C = %08X): RenewedEngine does nothing", unsigned(sig));
+    return;
+  }
+  if (!GetPrivateProfileIntW(L"RenewedEngine", L"Enabled", 1, g_ini)) { Log("off (Enabled=0)"); return; }
+  g_volume = IniNum(L"RenewedEngine", L"Volume", 0.6, 0.0, 4.0);
+  g_muteVanilla = GetPrivateProfileIntW(L"RenewedEngine", L"MuteVanillaEngine", 1, g_ini) != 0;
+  g_limiterAtTop = GetPrivateProfileIntW(L"Gearbox", L"LimiterAtTopSpeed", 1, g_ini) != 0;
+  g_vanillaDrive = GetPrivateProfileIntW(L"Gearbox", L"VanillaDriving", 1, g_ini) != 0;
+  g_occludeGame = GetPrivateProfileIntW(L"Traffic", L"OccludeGameSounds", 1, g_ini) != 0;
+  g_tunnelOn = GetPrivateProfileIntW(L"RenewedEngine", L"TunnelEcho", 1, g_ini) != 0;
+  g_fdScale = IniNum(L"Gearbox", L"FinalDriveScale", 0, 0, 5);
+  Log("volume %.2f, mute vanilla %d, limiter at top speed %d, vanilla driving %d", g_volume, int(g_muteVanilla),
+      int(g_limiterAtTop), int(g_vanillaDrive));
+  g_trafficOn = GetPrivateProfileIntW(L"Traffic", L"Enabled", 1, g_ini) != 0;
+  g_trafficCars = g_trafficCap = int(IniNum(L"Traffic", L"Cars", 4, 0, 10));
+  g_trafficDist = IniNum(L"Traffic", L"Distance", 50, 10, 150);
+  g_trafficGain = IniNum(L"Traffic", L"Volume", 1.0, 0.0, 2.0);
+  if (g_trafficCars == 0) g_trafficOn = false;
+  Log("traffic: %s, %d cars within %.0f m, volume %.2f", g_trafficOn ? "on" : "off", g_trafficCars, g_trafficDist, g_trafficGain);
+
+  LoadCatalog();
+  if (g_modelCar.empty()) { Log("no car has a synthesized engine: nothing to do"); return; }
+
+  const bool d = HookCall(0x6B27F4, reinterpret_cast<void*>(&DriveHook), reinterpret_cast<void**>(&g_origDrive), 0x6D05E0);
+  // CBike::ProcessControl calls the same function with the same arguments (in1, in2 are null there)
+  const bool b = HookCall(0x6BA63D, reinterpret_cast<void*>(&BikeDriveHook), reinterpret_cast<void**>(&g_origBikeDrive), 0x6D05E0);
+  const bool c = HookCall(0x4F041A, reinterpret_cast<void*>(&CalcHook), reinterpret_cast<void**>(&g_origCalc), 0x4EFA10);
+  Log("hooks: drive %s, bikes %s, volume %s", d ? "on" : "FAILED", b ? "on" : "FAILED", c ? "on" : "FAILED");
+  if (!d) return;
+
+  re::AudioHooks h;
+  h.volume = &GameSfxVolume;
+  h.silent = &GameSilent;
+  h.log = &LogV;
+  re::AudioStart(&g_profiles, h, g_volume, 48000);
+}
+
+}  // namespace
+
+BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
+  if (reason == DLL_PROCESS_ATTACH) {
+    DisableThreadLibraryCalls(module);
+    Init(module);
+  }
+  return TRUE;
+}
