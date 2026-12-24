@@ -419,7 +419,7 @@
 
   "i4-compact": {
     "name": "1.6 inline-four, economy car",
-    "basis": "Estimated from the small cars of the game (Bravura, Previon, Cadrona, Primo: 1200-1600 kg, acceleration 15-20, mostly FWD). Shape of a cheap 80s overhead-cam four: two valves per cylinder, a cast 4-into-1 manifold, a small single pipe. Buzzy, thin, a little raspy when pushed.",
+    "basis": "Estimated from the small cars of the game (Bravura, Previon, Cadrona, Primo: 1200-1600 kg, acceleration 15-20, mostly FWD). Shape of a cheap 80s overhead-cam four: two valves per cylinder, a cast log manifold with one exit and very uneven runners, a small single pipe. Buzzy, thin, a little raspy when pushed.",
     "cylinders": 4,
     "idleRpm": 800,
     "redlineRpm": 6200,
@@ -445,8 +445,8 @@
       "inCam": 228,
       "manifold": {
         "layout": "4-1",
-        "primary": [0.18, 34],
-        "primaryLens": [0.18, 0.15, 0.15, 0.18],
+        "primary": [0.3, 34],
+        "primaryLens": [0.5, 0.34, 0.18, 0.3],
         "dump": [0.4, 42]
       },
       "intake": {

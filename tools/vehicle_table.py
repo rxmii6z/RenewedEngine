@@ -55,7 +55,7 @@ def main():
             handling[t[0]] = t
     cars = []
     for line in lines(os.path.join(data, "vehicles.ide")):
-        f = [x.strip() for x in line.split(",")]
+        f = line.replace(",", " ").split()  # like the game: some lines have only tabs between two fields
         if len(f) > 5 and f[0].isdigit() and f[3] in LAND:
             cars.append((int(f[0]), f[1].lower(), f[3], f[4]))
     mods, on = {}, False

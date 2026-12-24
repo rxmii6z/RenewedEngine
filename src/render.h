@@ -44,7 +44,7 @@ class CarRender {
   /** renders n <= kMaxBlock stereo frames (interleaved) from the smoothed parameters P (its interior is set here) */
   void render(grw::EngineSynth& eng, grw::EngineParams& P, const Pose& pose, double volume, float* out, int n);
   /** level check (offline test): sum of squares per source, as the synth gives it and as it is heard */
-  struct Stats { double raw[3] = {}, heard[3] = {}; double n = 0; } stats;
+  struct Stats { double raw[3] = {}, heard[3] = {}; double n = 0, red = 0, clip = 0, m = 0; } stats;
 
  private:
   static constexpr int kSrc = 3, kTaps = 1, kN = kSrc * kTaps, kLine = 1 << 10;

@@ -87,6 +87,7 @@ int main(int argc, char** argv) {
   grw::flushDenormals();  // as the audio thread
   // RE_STEEP: the exhaust waves' steepening, RE_JET: the tailpipe jet's level (1 = as set)
   if (getenv("RE_STEEP")) grw::EngineSynth::testSteep = atof(getenv("RE_STEEP"));
+  if (getenv("RE_OLD")) grw::EngineSynth::oldSound = true;  // RE_OLD: 0.3.0's sound, for comparison
   if (getenv("RE_NOCYL")) grw::EngineSynth::drawnPuffs = true;  // RE_NOCYL: the drawn puffs, for comparison
   if (getenv("RE_JET")) grw::EngineSynth::testJet = atof(getenv("RE_JET"));
   if (getenv("RE_EDDY")) grw::EngineSynth::testEddy = atof(getenv("RE_EDDY"));  // the exhaust gas's turbulence (1 = as set)
@@ -168,7 +169,7 @@ int main(int argc, char** argv) {
   for (int g = 1; g < kGears; g++) printf(" %.0f", gg.up[g] * 180);
   printf("\n");
 
-  const int sr = 48000;
+  const int sr = getenv("RE_SR") ? atoi(getenv("RE_SR")) : 48000;  // (the far cars run at 24000)
   LARGE_INTEGER qf, q0, q1;
   QueryPerformanceFrequency(&qf);
   QueryPerformanceCounter(&q0);
@@ -194,6 +195,9 @@ int main(int argc, char** argv) {
   if (const char* a = getenv("RE_AIR")) sscanf_s(a, "%lf,%lf,%lf,%lf", &airC, &airRh, &airRain, &airWind);
   double telNext = 0;
   const bool cylLog = getenv("RE_CYLLOG") != nullptr;
+  grw::EngineSynth::SatProbe satP;
+  const bool satLog = getenv("RE_SATLOG") != nullptr;
+  double satRed = 0, satClip = 0, satM = 0, satOut = 0;
   grw::EngineSynth::CylProbe cylP;
   double cylNext = 0.5;
   if (cylLog) { synth.probe = &cylP; printf("cyl idle %+.1f dB\n", synth.idleFixDb()); }
@@ -347,6 +351,9 @@ int main(int argc, char** argv) {
     C.gear = P.gear; C.limiter = P.limiter; C.speed = P.speed; C.turbo = P.turbo; C.ambient = airC;
     C.humidity = airRh; C.rain = airRain; C.airSpeed = std::fabs(C.speed + airWind);  // RE_AIR: the wind head-on
     float buf[blk * 2];
+    const bool satNow = satLog && C.throttle > 0.95 && C.rpm > 0.4 * sp->redlineRpm;  // RE_SATLOG: at full gas only
+    synth.sat = satNow ? &satP : nullptr;
+    const auto st0 = mix.stats;
     QueryPerformanceCounter(&q0);
     if (view == "old") {
       C.interior = 0;
@@ -356,6 +363,7 @@ int main(int argc, char** argv) {
       mix.render(synth, C, pose, volume, buf, blk);
     }
     QueryPerformanceCounter(&q1);
+    if (satNow) { satRed += mix.stats.red - st0.red; satClip += mix.stats.clip - st0.clip; satM += mix.stats.m - st0.m; for (float x : buf) satOut += double(x) * x / 2; }
     synthTime += double(q1.QuadPart - q0.QuadPart) / double(qf.QuadPart);
     for (float x : buf) {
       if (!std::isfinite(x)) bad = true;
@@ -374,7 +382,7 @@ int main(int argc, char** argv) {
     }
     if (telLog && t >= telNext) {  // RE_TELLOG: the telemetry panel's values every 0.5 s
       telNext = t + (atof(getenv("RE_TELLOG")) > 0 && atof(getenv("RE_TELLOG")) < 1 ? atof(getenv("RE_TELLOG")) : 0.5);
-      printf("jet %.0f m/s | ", synth.jetSpeed());
+      printf("jet %.0f m/s, eddies %.1f | ", synth.jetSpeed(), synth.eddyBlur());
       const auto e = synth.telemetry();
       printf("tel %5.1f s  %5.0f rpm thr %3.0f%% load %+4.0f%% map %.2f | lim %d cut %d %.2f ret %.2f flat %d lam %.2f mis %d pops %d "
              "unb %.2f fl %d hot %.0f cat %.0f probe %.0f man %.0f housing %.0f | iat %.0f cool %.0f oil %.0f fan %.2f egt %.0f mid %.0f wall %.0f tip %.0f | "
@@ -393,6 +401,9 @@ int main(int argc, char** argv) {
   }
   if (tbLog) fclose(tbLog);
   if (csv) fclose(csv);
+  if (satLog && satP.n > 0)
+    printf("sat: in rms %.2f peak %.2f, over %.1f %%, distortion %.1f dB | limiter %.1f dB, clip %.2f %% | out %.1f dBFS\n", std::sqrt(satP.in2 / satP.n), satP.peak,
+           100 * satP.over / satP.n, 10 * std::log10(satP.err2 / satP.in2 + 1e-9), satRed / satM, 100 * satClip / satM, 10 * std::log10(satOut / satM + 1e-12));
   if (mix.stats.n > 0) {
     const char* names[3] = {"exhaust", "intake", "block"};
     printf("sources (rms, synth -> heard on the left, before the limiter):");

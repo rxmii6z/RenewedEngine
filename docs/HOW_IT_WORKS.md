@@ -36,18 +36,21 @@ For a car somebody else drives:
   the player's from its profile and its handling, and its own sound sources from its model;
 - that gearbox only listens: it takes the car's speed and its driver's pedal and brake, and gives the gear, the revs,
   the shifts and the load. The push it returns is thrown away: AI driving stays exactly the game's;
-- every 0.2 s the nearest followed cars within the distance get a voice, up to `[Traffic] Cars`. A car that already
-  has one counts as 20 % nearer, so two cars at the same distance do not swap back and forth. The game's engine
+- every 0.2 s the nearest followed cars within the distance get a voice: `[Traffic] Cars` of them, and 8 more. The
+  first ones within 45 m have the full synth; the others a light one, at half the sample rate and half the cost. The two
+  cross in 0.15 s when a car comes near. The last third of the distance fades to nothing, and a car that loses its voice
+  fades away. A car that already has one counts as 20 % nearer, so two cars at the same distance do not swap back and
+  forth; one hidden by the scenery counts as further. The game's engine
   sound of a voiced car is muted, and comes back when it loses its voice;
-- a car is dropped when it has no driver, when its engine stops, or when it has not been seen for 1 s (deleted);
-- the budget: each voice costs about 5 % of a core on the audio thread. Above 55 % the plugin allows one traffic car
-  less, below 35 % one more, up to the setting;
+- when its engine is switched off, its revs run down and stop. It is dropped when it has not been seen for 1 s (deleted);
+- the budget: each voice costs about 5 % of a core on the audio thread, a light one half of that. Above 55 % the plugin
+  allows one traffic car less, below 42 % one more, up to the setting;
 - when the player takes a traffic car, its voice goes on with the player's gearbox.
 
 The car the player leaves with its engine running keeps its voice. Once it stands still the game puts its physics to
 sleep and stops calling the drive hook, so the same per-frame scan keeps it idling and its game engine sound muted
-(otherwise the two sounds would swap every second). It is let go when its engine stops, when it is wrecked, when the
-camera is 90 m away, or when the game deletes it.
+(otherwise the two sounds would swap every second). When the player takes another car, the first one goes on as a traffic
+car with nobody at the wheel, with its voice, its gearbox and its tuned line. Its engine stops when the game stops it.
 
 Each voice has its own synth: two taxis need two synths, each with its own random seed so they do not sound exactly
 alike. Synths are built on the worker thread (30-80 ms); a car stays silent while its synth is built, then fades in.
@@ -90,7 +93,20 @@ which matches the web version line by line). No samples are used:
 - **The tailpipe's jet.** Its noise comes from the real speed of the gas at the tips (flow, temperature, section: 40-110
   m/s at the redline on most cars), so it rises with the revs and differs from car to car, and it breathes with the
   pulses.
-- **Simulated cylinders** (`cylinders.cpp`; `CylinderModel=0` for the drawn pulses). At every sample each
+  Above 50 m/s its noise levels off, and the eddies' blur has a ceiling: an engine on a small tip stays an engine, not a
+  hiss.
+- **The bench's pipes** (`pipes.cpp`, every four-stroke petrol engine; `CylinderModel=2` for the older network
+  below). A port of the sound core of the author's own engine bench, a web page. Each cylinder opens into its own runner; the runners meet in
+  collectors, then come the turbine or the catalytic converter, the line, a silencer of two chambers and the tail pipe.
+  What is heard is the change of the flow at the tip, the intake's flow, and the block. A compressor keeps an idle
+  audible next to a full pull.
+  - `EngineSynth::pipeSpec` describes each car in its terms: cams from their durations and lobe angle, runners, banks,
+    one or two lines, the silencer from its type and size, a tuning line when one is fitted.
+  - The revs, the fuel cuts, the afterfire, the turbo, the gears and the cabin stay the mod's own.
+  - The compressor plays every engine as loud, so each car's loudness is put back once, when it is built, up to what the
+    output holds. The hiss of the jet is scaled to the engine's size: big engines drowned in it.
+- **Simulated cylinders** (`cylinders.cpp`, now for the diesels, the rotary and the two-strokes; `CylinderModel=0` for the
+  drawn pulses). At every sample each
   cylinder has a volume (rod and crank), a pressure, a mass and a share of burnt gas. It compresses, burns (a Wiebe
   curve; a diesel's premixed knock, then its slower burn), loses heat to its walls, and trades gas through its valves:
   an orifice flow, choked at blowdown, solved together with the wave in the pipe behind. Manifold vacuum, boost, back
@@ -107,6 +123,10 @@ which matches the web version line by line). No samples are used:
 - **Engine braking.** The simulated cylinders are 10 to 20 dB quieter off the gas than on it. Off the gas with the revs
   up, the sound below 2 kHz is raised (14 dB at most) towards about 8 dB under the pull. The gain follows the engine's
   own level, so revs where a pipe already resonates are not raised further. This is a mixing choice, not physics.
+  With a tuning exhaust, the reference is that line's own pull, its cracks held by the output's ceiling (24 dB at most).
+- **A tuning line's level.** A freer line comes out louder by itself, up to what the output holds. When it is built, its
+  level is set so that only the short cracks of its waves (6 % of the time) reach the soft ceiling: more, and the body of
+  the sound is squashed into a buzz.
 - **Engines without valves** (`chambers.cpp`), with the same gas laws.
   - *Rotary*: two rotors of three faces, 1080 degrees of shaft per face, a sine for a volume. The exhaust stays open 393
     degrees, so two faces share it for a while and its pipe is never shut. The burn is long (half at ~32 degrees), and
@@ -250,7 +270,7 @@ RenewedEngine replaces **only the player's gear choice and thrust factor**:
     while driving (no wheelspin, no steering, no shift), per model, and written to the log ("push gain");
   - off the gas, the engine's friction and pumping act through the gear. Reverse, burnouts and the wheels in the air
     keep the game's push. Offline, 0-100 km/h: Infernus 3.7 s, Sultan 5.3 s, Sabre 6.8 s, Taxi 7.4 s, Primo 16.5 s.
-- **Final drive**: scaled so that top gear reaches the limiter just under the game's top speed (`LimiterAtTopSpeed`).
+- **Final drive**: scaled so that top gear reaches the limiter just under the game's top speed.
   When the game pushes the car (traffic, or `VanillaDriving=1`) nothing holds it under the limiter, so its top speed
   comes at 96 % of the redline in top gear instead.
 - **Handbrake + throttle at a standstill**: the engine revs freely up to the limiter (burnout start).

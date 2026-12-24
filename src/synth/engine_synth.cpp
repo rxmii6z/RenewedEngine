@@ -166,6 +166,12 @@ struct TwoPort {
   }
 };
 
+// a tuning line's ceiling at the output, over the stock one (+1.9 dB: what the mix still takes without its limiter)
+/** the render lifts the intake outside, for the older network: undone, the bench's mix is already as it should be */
+double pipeIntakeLift(double throttle) { return 2.5 + 1.5 * std::min(1.0, std::max(0.0, throttle) / 0.5); }
+constexpr double kPipeStock = -10, kPipeTuned = -5, kPipeIdle = 20, kPipeTop = 1.85;  // the pipes' level at full gas (dB, above 300 Hz)
+constexpr double kTunedTop = 1.25;
+
 struct OpenEnd {
   Pipe* pipe;
   double k, kr, kh;
@@ -644,6 +650,10 @@ EngineSynth::EngineSynth(const CarSpec& sp, double sampleRate, bool ext, uint32_
     afAtom = d.atom;
     afCarb = fs == "carb";
     afAls = (*AF)["als"].boolean(false);
+    // a factory setting, 0..1: a carburettor jetted for clean running misses and drips less
+    afFactory = std::max(0.0, std::min(1.0, num("factory", 0)));
+    afAtom *= 1 - afFactory;
+    afFilm *= 1 - 0.6 * afFactory;
     afOverlapK = (*AF)["overlap"].number(-1);
   }
   // RenewedEngine: the rev limiter of this engine ("limiterType"), by default from its fuel system: a carburettor's
@@ -700,6 +710,8 @@ EngineSynth::EngineSynth(const CarSpec& sp, double sampleRate, bool ext, uint32_
   }
   // RenewedEngine: every engine runs on simulated cylinders (cylinders.h): valves, a rotary's faces, a two-stroke's ports
   cylOn_ = !drawnPuffs;
+  pipesOn_ = cylOn_ && !oldSound && !rotary && !twoStroke && !diesel;  // (a diesel keeps the older network's clatter)
+  pipeLpA_ = 1 - std::pow(1 - 0.16, 48000 / SR);
   if (cylOn_) {
     CylinderSpec cs;
     const std::string fs = p.find("afterfire") ? (*p.find("afterfire"))["fuel"].string() : "";
@@ -711,6 +723,9 @@ EngineSynth::EngineSynth(const CarSpec& sp, double sampleRate, bool ext, uint32_
     cs.rod = std::max(2.6, std::min(5.0, A["rodRatio"].number(3.3)));
     cs.lobeSep = std::max(98.0, std::min(120.0, A["lobeSeparation"].number(110)));
     for (int i = 0; i < 2; i++) { cs.exCam[i] = G.exCam[i]; cs.inCam[i] = G.inCam[i]; }
+    pipeCr_ = cs.cr;
+    pipeLobe_ = cs.lobeSep;
+    pipeValves_ = cs.valves;
     const int nCh = rotary ? 6 : cyl;  // (two rotors of three faces)
     if (rotary) {
       cs.kind = CylinderKind::Rotary;
@@ -771,19 +786,52 @@ EngineSynth::EngineSynth(const CarSpec& sp, double sampleRate, bool ext, uint32_
   };
   // (measured once per model of car: the next ones start at once)
   static std::mutex calMx;
-  static std::map<std::string, std::array<double, 4>> calDone;
+  static std::map<std::string, std::array<double, 5>> calDone;
   const std::string calKey = sp.id + (cylinders ? "|c" : "|d") + std::to_string(int(SR));
   bool known = false;
   if (!sp.id.empty()) {
     std::lock_guard<std::mutex> lock(calMx);
     if (auto it = calDone.find(calKey); it != calDone.end()) {
       known = true;
-      norm = it->second[0];
+      if (pipesOn_) pipeOut_ = it->second[0];
+      else norm = it->second[0];
       idleFixDb_ = it->second[1];
       idleAir_ = it->second[2];
       ovrRef_ = it->second[3];
+      exTrim_ = it->second[4];
       cylOn_ = cylinders;
     }
+  }
+  // the ear's measure of the engine at these revs and throttle (without the deepest rumble)
+  std::vector<float> outAbs;  // the exhaust's output in the last measures
+  double hold = 1e9;          // what the output holds: beyond, nothing is heard
+  auto level = [&](double r, double th, double secs) {
+    reset();
+    warm();
+    for (double t = 0; t < 20; t += 0.1) thermStep(0.1, r, th, turbo && th > 0 ? 0.8 : 0, 30, 0, 0, 1);
+    thermApply();
+    rpm = r; thr = load = thrS = loadS = th; map = th > 0 || diesel ? 1 : idleMapK > 0 ? idleMapK : 0.4;
+    if (cylOn_ && !pipes_) setCylGas();
+    if (turbo && th > 0) { wt = 0.95; boost = 0.8; tb_.setEngine(r, 1, tb_.tDesign(), 1); tb_.settle(1.5); }
+    const int N = int(SR * std::max(secs, 264 / r));  // (at least two cycles: the second half is measured)
+    double lp = 0, sum = 0;
+    const double kl = 1 - std::exp(-2 * kPi * ovrHz_ / SR);
+    for (int i = 0; i < N; i++) {
+      engineSample(r, th, th, true);
+      const double x = std::max(-hold, std::min(hold, lastPhys));
+      lp += (x - lp) * kl;
+      if (i > N / 2) {
+        sum += (x - lp) * (x - lp);
+        outAbs.push_back(float(0.75 * std::fabs(outEx_)));
+      }
+    }
+    return sum / (N - N / 2);
+  };
+  auto pullLevel = [&]() { return level(redline * 0.55, 1, 0.07) + level(redline * 0.72, 1, 0.07) + level(redline * 0.9, 1, 0.07); };
+  if (pipesOn_) {  // (its level is set at the end, on the line it really has)
+    cylOn_ = true;
+    norm = 1;
+    known = true;
   }
   if (!known) {
     norm = 1;
@@ -809,28 +857,10 @@ EngineSynth::EngineSynth(const CarSpec& sp, double sampleRate, bool ext, uint32_
     // the catalog's levels (gainScale, idleGain) were set by ear on the drawn puffs: the cylinders play each car as loud,
     // in its own rev range and at idle. The ear's measure: without the deepest rumble
     if (cylinders) {
-      auto level = [&](double r, double th, double secs) {
-        reset();
-        warm();
-        for (double t = 0; t < 20; t += 0.1) thermStep(0.1, r, th, turbo && th > 0 ? 0.8 : 0, 30, 0, 0, 1);
-        thermApply();
-        rpm = r; thr = load = thrS = loadS = th; map = th > 0 || diesel ? 1 : idleMapK > 0 ? idleMapK : 0.4;
-        if (cylOn_) setCylGas();
-        if (turbo && th > 0) { wt = 0.95; boost = 0.8; tb_.setEngine(r, 1, tb_.tDesign(), 1); tb_.settle(1.5); }
-        const int N = int(SR * std::max(secs, 264 / r));  // (at least two cycles: the second half is measured)
-        double lp = 0, sum = 0;
-        const double kl = 1 - std::exp(-2 * kPi * 300 / SR);
-        for (int i = 0; i < N; i++) {
-          engineSample(r, th, th, true);
-          lp += (lastPhys - lp) * kl;
-          if (i > N / 2) sum += (lastPhys - lp) * (lastPhys - lp);
-        }
-        return sum / (N - N / 2);
-      };
       double pull[2], idl[2];
       for (int c = 0; c < 2; c++) {
         cylOn_ = c == 1;
-        pull[c] = level(redline * 0.55, 1, 0.07) + level(redline * 0.72, 1, 0.07) + level(redline * 0.9, 1, 0.07);
+        pull[c] = pullLevel();
         idl[c] = level(idle, 0, (c ? 0.8 : 0.5) * (brap ? 2 : 1));  // (the cylinders' idle air settles first)
       }
       if (pull[0] > 0 && pull[1] > 0 && idl[0] > 0 && idl[1] > 0) {
@@ -842,7 +872,7 @@ EngineSynth::EngineSynth(const CarSpec& sp, double sampleRate, bool ext, uint32_
     }
     if (!sp.id.empty()) {
       std::lock_guard<std::mutex> lock(calMx);
-      calDone[calKey] = {norm, idleFixDb_, idleAir_, ovrRef_};
+      calDone[calKey] = {norm, idleFixDb_, idleAir_, ovrRef_, exTrim_};
     }
   }
   calibrated_ = true;  // (the jet is left out of the calibration)
@@ -853,7 +883,10 @@ EngineSynth::EngineSynth(const CarSpec& sp, double sampleRate, bool ext, uint32_
     for (const auto& q : sp.torqueCurve) nm = std::max(nm, q[1]);
     for (const auto& e : geom->line) quiet += e.k == "cat" ? 0.4 : e.k == "res" ? 0.7 : e.k == "muffler" ? (e.type == "straight" ? 0.8 : e.type == "turbo" ? 1.2 : 1.6) : 0;
     const double kW = nm * redline / 9549;
-    loudDb_ = nm > 0 ? std::max(-4.5, std::min(3.0, 1.5 * std::log2(kW / 150) - 1.3 * (quiet - 2.2))) : 0;
+    // (the calibration ran on the stock line: a well hushed one, all lows, was turned up for it. Only its tuned line hears it)
+    const bool hushed = quiet > 2.2, tuned = A.isObject() && A.find("tunedLine");
+    loudDb_ = nm > 0 ? std::max(-4.5, std::min(3.0, 1.5 * std::log2(kW / 150) - (hushed && tuned ? 3.5 : 1.3) * (quiet - 2.2))) : 0;
+    if (hushed && !tuned) loudDb_ += 2;
     tone.gain *= std::pow(10, loudDb_ / 20);
   }
   // tuning: removed elements become a straight pipe of the same length, at the line's diameter. The level
@@ -883,6 +916,56 @@ EngineSynth::EngineSynth(const CarSpec& sp, double sampleRate, bool ext, uint32_
     }
     if (const json::Value* T = A.find("tunedTips"))
       geom->tips = {int((*T)["n"].number(1)), (*T)["len"].number(0.2), (*T)["d"].number(45)};
+    // the engine braking is set against the pull (ovrRef_): the tuned line's own, or it would stay as quiet as stock.
+    // Measured higher up: a big V8's is mostly rumble there, which the ear hears less than the level says
+    if (A.find("tunedLine")) { ovrHz_ = 900; satTop_ = kTunedTop; }
+    if (!known && ovrRef_ > 0 && A.find("tunedLine")) {
+      warmC.clear();
+      warmA.clear();
+      reset();
+      // a freer line comes out louder, up to what the output holds: only the short cracks of the waves may touch its
+      // ceiling (6 % of the time), or the body of the sound is squashed into a buzz
+      outAbs.clear();
+      pullLevel();
+      const size_t q = size_t(0.94 * outAbs.size());
+      std::nth_element(outAbs.begin(), outAbs.begin() + q, outAbs.end());
+      exTrim_ = std::min(1.25, 0.6 * kTunedTop / std::max(1e-3, double(outAbs[q])));
+      // the pull as heard, its cracks held by the ceiling
+      hold = 0.95 * kTunedTop / (0.75 * norm * tone.gain);
+      ovrRef_ = pullLevel() / 3;
+      if (!sp.id.empty()) {
+        std::lock_guard<std::mutex> lock(calMx);
+        calDone[calKey][3] = ovrRef_;
+        calDone[calKey][4] = exTrim_;
+      }
+    }
+  }
+  // the bench's compressor plays every engine at much the same level: the car's own loudness (its power, its silencers,
+  // a tuning line) is put back here
+  if (pipesOn_ && pipeOut_ == 1) {
+    const bool tuned = A.isObject() && A.find("tunedLine");
+    warmC.clear();
+    warmA.clear();
+    double e = 0;
+    std::vector<float> peaks;
+    pipePeaks_ = &peaks;
+    for (double q : {0.55, 0.72, 0.9}) e += level(redline * q, 1, 0.24);
+    pipePeaks_ = nullptr;
+    const double dB = tuned ? kPipeTuned + 0.5 * loudDb_ : kPipeStock + 0.6 * loudDb_;
+    ovrRef_ = e / 3;
+    // a small engine behind big silencers all but vanishes at idle: brought to a fixed step under its own pull
+    idleFixDb_ = std::max(0.0, std::min(14.0, 10 * std::log10(ovrRef_ / std::max(1e-12, level(idle, 0, 0.5))) - kPipeIdle));
+    pipeOut_ = std::pow(10, dB / 20) / std::sqrt(std::max(1e-9, e / 3));
+    // up to what the output holds: a booming engine is nearly all lows, its level says little of the room it takes
+    if (!peaks.empty()) {
+      const size_t q = size_t(0.97 * peaks.size());
+      std::nth_element(peaks.begin(), peaks.begin() + q, peaks.end());
+      pipeOut_ = std::min(pipeOut_, kPipeTop / std::max(1e-3, double(peaks[q])));
+    }
+    if (!sp.id.empty()) {
+      std::lock_guard<std::mutex> lock(calMx);
+      calDone[calKey] = {pipeOut_, idleFixDb_, 0, ovrRef_, 1};
+    }
   }
   reset();
   setWarm(1);
@@ -979,7 +1062,7 @@ bool EngineSynth::afEvent(bool sparkOK, double thrT, AfCharge& ch) {
   if (burn) {
     // carburettor with a closed throttle: the idle circuit atomises poorly under strong vacuum, the more so at high revs
     const double atom = overrun ? afAtom * sstep(0.38, 0.22, map) * sstep(1500, 4500, rpm) : 0;
-    double pm = 0.25 * sstep(0.18, 0.45, dil) + sstep(1.45, 2.1, lam) + 0.8 * sstep(0.75, 0.55, lam) + atom;
+    double pm = (0.25 * sstep(0.18, 0.45, dil) + sstep(1.45, 2.1, lam)) * (overrun ? 1 - afFactory : 1) + 0.8 * sstep(0.75, 0.55, lam) + atom;
     // a rotary on the overrun: a thin charge, diluted by the exhaust of the face ahead, in a long chamber the spark
     // only lights at one end: about a third of the fuelled faces misfire, and their whole charge goes out hot
     if (rotary && overrun) pm += 0.3 * sstep(0.6, 0.25, air);
@@ -1042,14 +1125,14 @@ void EngineSynth::afBang(Junction* j, double energy, double rise, double gainK, 
   energy = std::min(energy, 1.2);
   const double amp = 0.9 * std::tanh(0.55 * afScale * std::pow(energy, 0.6) * gainK / 0.9);
   if (amp < 0.03) return;
+  double blockX = 0;
+  for (const AfElem& el : afElems) if (el.k == 1 || el.k == 3) blockX = std::max(blockX, el.x1);
   if (popLegacy || zone == 5) spawnBlast(amp, energy, zone, x, -mrand() * 32);
   else spawnPop(energy, zone, x);
   if (amp > 0.3 && zone != 0 && zone != 2) pops_++;
   telBangs_++;
   // a bang inside a muffler or a catalytic converter stays in it; at the tip, or past the last one, it spits a flame
   {
-    double blockX = 0;
-    for (const AfElem& el : afElems) if (el.k == 1 || el.k == 3) blockX = std::max(blockX, el.x1);
     if (zone == 4 || (zone != 2 && zone != 3 && zone != 5 && x >= blockX)) { flames_++; flameE_ += energy; }
   }
   if (logAfterfire) afLog.push_back({afClock, amp, zone, energy});
@@ -1563,6 +1646,11 @@ void EngineSynth::afStep(double dt) {
 void EngineSynth::reset() {
   const Geom& G = *geom;
   phase = 0; rpm = 900; thr = 0; load = 0; thrS = 0; loadS = 0; sampleCount = 0;
+  if (pipesOn_) {
+    if (!pipes_) pipes_ = std::make_unique<PipeEngine>();
+    pipes_->init(pipeSpec(), SR, seed_);
+    pipeLp_ = 0;
+  }
 
   // ---------------- exhaust
   ex = std::make_unique<Net>();
@@ -1760,7 +1848,7 @@ void EngineSynth::reset() {
         add(P(0.07, (curD + dm) / 2, -1, 0.99));
       } else if (e.k == "res") {
         // a perforated core in a little wool
-        Pipe *a = P(len * 0.5, curD, 3200, 0.96), *b = P(len * 0.5, std::sqrt(curD * e.d) * 0.8, 2800, 0.95);
+        Pipe *a = P(len * 0.5, curD, 1800, 0.96), *b = P(len * 0.5, std::sqrt(curD * e.d) * 0.8, 1600, 0.95);
         a->leak = b->leak = 0.2;
         j = add(a);
         add(b);
@@ -1779,10 +1867,11 @@ void EngineSynth::reset() {
         const bool hollow = ty == "chambered", tur = ty == "turbo";
         const double dm = hollow ? std::pow(curD, 0.35) * std::pow(e.d, 0.65) : std::sqrt(curD * e.d);
         const double split = 0.32 + 0.16 * own_[size_t(nMuf)];
-        const double fc = hollow ? 6500 : tur ? 3200 : 3600;
+        // (a maker fits it to hush the engine: it takes more of the highs than any sport silencer)
+        const double fc = hollow ? 2200 : tur ? 1500 : 1050;
         j = add(P(len * split, dm, fc, hollow ? 0.985 : 0.97));
         if (!tur) branch((hollow ? 0.12 : 0.16) + (hollow ? 0.16 : 0.3) * own_[size_t(2 + nMuf)], curD * (hollow ? 0.95 : 0.75));
-        add(P(len * 0.22, curD * (tur ? 1.05 : 0.9), 9000));
+        add(P(len * 0.22, curD * (tur ? 1.05 : 0.9), 2.5 * fc));
         if (ty == "oem" && nMuf == 0) branch(0.07 + 0.1 * own_[4], curD * 0.7);
         add(P(len * (0.78 - split), dm * (0.9 + 0.2 * own_[5]), fc * 0.9, hollow ? 0.98 : 0.96));
         nMuf = std::min(1, nMuf + 1);
@@ -2143,7 +2232,8 @@ double EngineSynth::engineSample(double rpmT, double thrT, double loadT, bool fi
     // (the simulated one finds it by itself: a cylinder still full of burnt gas does not light)
     if (!cylOn_ && fires && twoStroke && mrand() < 0.45 * std::max(0.0, 1 - charge * 2.2) * (0.4 + 0.6 * idleish)) fires = false;
     const double fuel = diesel ? std::max(cylOn_ ? 0.16 : 0.07, charge) : 1;
-    if (cylOn_) cylBurn(kc, fires, fuel, idleish, bw, left);
+    if (pipes_) pipeCharge(kc, fires, idleish, left);
+    else if (cylOn_) cylBurn(kc, fires, fuel, idleish, bw, left);
     else {
       double pEvo = fires ? (diesel ? mp * (2.6 + 2.0 * fuel) : 4.6 * mp) : 0.95 * mp;
       const double ck = cylK[size_t(k) % cylK.size()];
@@ -2220,6 +2310,9 @@ double EngineSynth::engineSample(double rpmT, double thrT, double loadT, bool fi
   }
   if (phase >= 1) phase -= 1;
 
+  double exhaust = 0, inMix = 0, hiss = 0;
+  if (pipes_) pipeStep(cycleHz, firingOK, ctl);
+  else {
   // ---- exhaust network
   Net& X = *ex;
   eddies();
@@ -2269,11 +2362,13 @@ double EngineSynth::engineSample(double rpmT, double thrT, double loadT, bool fi
   for (auto& j : X.junctions) j->scatter();
   for (auto& tp : X.twoports) tp->scatter();
   for (Pipe* c : X.closed) c->oB = 0.95 * c->aB;
-  double exhaust = 0, jet = 0;
+  double jet = 0;
   for (auto& o : X.opens) { o->scatter(rand()); exhaust += o->out * o->gain * (cylOn_ ? o->pipe->yT : 1); jet += o->jet * o->gain; }
   lastJet = jet;
   // (jetLvl_ is an absolute level, norm the engine's: a pull's rms is 0.32)
-  if (calibrated_) exhaust += jet * jetLvl_ * testJet / norm;
+  // (off the gas the pulses that stir the flow are gone: a diesel, which still pumps all its air, hissed like a hose)
+  if (calibrated_) exhaust += jet * jetLvl_ * (0.3 + 0.7 * std::min(1.0, 1.5 * charge01())) * testJet / norm;
+  exhaust *= exTrim_;
   for (auto& pp : X.pipes) pp->commit();
 
   // ---- intake network
@@ -2318,12 +2413,13 @@ double EngineSynth::engineSample(double rpmT, double thrT, double loadT, bool fi
   // closed-throttle hiss: the air goes sonic there once the vacuum passes ~0.5 bar; it depends on the
   // throttle and the vacuum, not on the injection (it rises with the pressure drop, not at the cut)
   ovr += (ovrT_ - ovr) * 0.0005;
-  const double hiss = (diesel ? 0 : 1) * hissF.bp * (1 - thr) * std::min(1.0, rpm / 6000) * (0.01 + 0.022 * ovr) * (1 + interior);
+  hiss = (diesel ? 0 : 1) * hissF.bp * (1 - thr) * std::min(1.0, rpm / 6000) * (0.01 + 0.022 * ovr) * (1 + interior);
 
-  const double inMix = intake * inGain_ * (1 + 0.6 * vt);
-  const double phys = exhaust + inMix * (1 + 1.5 * interior);
+  inMix = intake * inGain_ * (1 + 0.6 * vt);
+  }
+  const double phys = pipes_ ? pipeEx_ + pipeIn_ + pipeMe_ : exhaust + inMix * (1 + 1.5 * interior);
   lastPhys = phys;
-  if (probe) { probe->ex2 += exhaust * exhaust * norm * norm; probe->in2 += inMix * inMix * norm * norm; probe->q1 += ex->valves[0]->oA; probe->k++; }
+  if (probe && !pipes_) { probe->ex2 += exhaust * exhaust * norm * norm; probe->in2 += inMix * inMix * norm * norm; probe->q1 += ex->valves[0]->oA; probe->k++; }
   lastHiss = hiss; lastExh = exhaust; lastIn = inMix * (1 + 1.5 * interior);
   double s = hiss * (1 + 0.6 * vt);
 
@@ -2338,8 +2434,8 @@ double EngineSynth::engineSample(double rpmT, double thrT, double loadT, bool fi
 
   mechPhase += ((rpm / 60) * altOrder_) / SR;
   if (mechPhase > 1) mechPhase -= 1;
-  s += sin1(mechPhase) * (rotary ? 0.004 : 0.01) * (0.3 + own_[8]) * (rpm / 7000);
-  if (!rotary && !twoStroke) {  // a two-stroke has no valves
+  if (!pipes_) s += sin1(mechPhase) * (rotary ? 0.004 : 0.01) * (0.3 + own_[8]) * (rpm / 7000);
+  if (!rotary && !twoStroke && !pipes_) {  // a two-stroke has no valves
     // the valves drop on their seats: exactly when this engine's cams let them
     if (cylOn_ ? cyls_.seated != 0 : false) tick = 0.6 + 0.4 * mrand();
     tick *= 0.995;
@@ -2352,7 +2448,8 @@ double EngineSynth::engineSample(double rpmT, double thrT, double loadT, bool fi
     gearF_.tick(rand());
     s += gearF_.bp * gearK_ * (0.25 + rpm / redline) * (1 + std::min(2.0, 60 * std::fabs(crankK_)));
   }
-  if (cylOn_) s += blockSample();
+  if (pipes_) {}  // (the block is in the bench's own mix)
+  else if (cylOn_) s += blockSample();
   else if (diesel) {
     knock *= 0.9905;  // RenewedEngine: a slightly longer knock (2.2 ms), heard as a clack
     const double e = rand() * knock;
@@ -2392,6 +2489,17 @@ double EngineSynth::engineSample(double rpmT, double thrT, double loadT, bool fi
   if (vtKick > 0.003) {
     s += rand() * vtKick * 0.12;
     vtKick *= 0.9986;
+  }
+  if (pipes_) {
+    // from inside, the cabin's walls: the lows and a little of the rest
+    const double g = pipeOut_ * (pipeUpS_ += (pipeUp_ - pipeUpS_) * 0.002), x = phys * g;
+    pipeLp_ += (x - pipeLp_) * pipeLpA_;
+    pipeMono_ = x + (pipeLp_ * 1.25 + x * 0.12 - x) * interior;
+    outEx_ = pipeEx_ * g + turboEx_ * T.gain;
+    outIn_ = pipeIn_ * g / pipeIntakeLift(thrT) + sIn * T.gain;
+    outMech_ = pipeMe_ * g + (s - sIn) * T.gain;
+    pipeMain_ = x;
+    return x + (s + turboEx_) * T.gain;
   }
   outEx_ = (exhaust * norm + turboEx_) * T.gain;
   outIn_ = (inMix * norm + sIn) * T.gain;
@@ -2499,7 +2607,7 @@ void EngineSynth::cylStep(bool) {
   const size_t n = X.valves.size(), nc = size_t(cyls_.count());
   for (size_t i = 0; i < n; i++) { exP_[i].in = X.valves[i]->aA; inP_[i].in = D.valves[i]->aA; }
   cyls_.step(phase, exP_.data(), inP_.data());
-  const double nzK = 0.4 * tone.noise, inK = 0.25 * tone.noise * rand();
+  const double nzK = 0.25 * tone.noise, inK = 0.25 * tone.noise * rand();
   // the jet past the valve's edge as the cylinder empties
   for (size_t i = 0; i < nc; i++) {
     const double q = cyls_.flow(int(i));
@@ -2522,14 +2630,133 @@ void EngineSynth::cylStep(bool) {
   }
   if (cyls_.opened && afOn)
     for (size_t i = 0; i < nc; i++) if (cyls_.opened >> i & 1) { afRelease(charge_[i]); charge_[i] = {}; }
-  // the crank: each compression slows it, each burn throws it forward, the flywheel evens it out. It is heard as a
-  // flutter of the firing itself, strongest at idle with a light flywheel and few cylinders
-  crankW_ += (cyls_.work - crankW_) * std::min(0.01, rpm / 120 / SR * 1.5);
-  crankE_ += cyls_.work - crankW_;
+  crankStep(cyls_.work);
+}
+
+// the crank: each compression slows it, each burn throws it forward, the flywheel evens it out. It is heard as a
+// flutter of the firing itself, strongest at idle with a light flywheel and few cylinders
+void EngineSynth::crankStep(double work) {
+  crankW_ += (work - crankW_) * std::min(0.01, rpm / 120 / SR * 1.5);
+  crankE_ += work - crankW_;
   crankE_ *= 1 - std::min(0.01, rpm / 120 / SR * 1.2);
   const double w = rpm * (2 * kPi / 60);
   crankK_ = std::max(-0.12, std::min(0.12, crankE_ / (2.5 * inertia_ * w * w)));
 }
+
+// ---------------- the engine bench's sound core (pipes.h): this car's engine and line in its terms
+
+PipeSpec EngineSynth::pipeSpec() const {
+  const Geom& G = *geom;
+  const auto& M = G.manifold;
+  PipeSpec s;
+  auto lim = [](double x, double a, double b) { return std::max(a, std::min(b, x)); };
+  s.bore = G.bore > 0 ? G.bore : 86;
+  s.stroke = G.stroke > 0 ? G.stroke : 86;
+  s.cr = pipeCr_;
+  s.diesel = diesel;
+  s.turbo = turbo;
+  s.idle = idle;
+  s.red = redline;
+  // the cams: durations and the angle between their lobes
+  for (int i = 0; i < 2; i++) {
+    const double ex = G.exCam[i], in = G.inCam[i], sep = pipeLobe_;
+    s.cam[i][0] = lim(in / 2 - sep, -5, 45);
+    s.cam[i][1] = lim(in - 180 - s.cam[i][0], 20, 75);
+    s.cam[i][3] = lim(ex / 2 - sep, -5, 45);
+    s.cam[i][2] = lim(ex - 180 - s.cam[i][3], 25, 75);
+  }
+  s.highCam = hasVtec;
+  s.ai = pipeValves_ >= 4 ? (G.inCam[1] > 244 ? 0.285 : 0.255) : pipeValves_ == 3 ? 0.23 : 0.195;
+  s.burn = lim((pipeValves_ >= 4 ? 44 : 50) + 0.12 * (s.bore - 88), 40, 56);
+  s.run[0] = lim(G.intake.runner[0], 0.08, 0.6);
+  s.run[1] = G.intake.runner[1];
+  s.intake = lim(0.6 + 0.4 * intakeK, 0.5, 1.6) * (G.intake.itb ? 1.25 : 1) * (G.intake.cone ? 1.15 : 1);
+  // each cylinder, in firing order: its spark comes 60 degrees before its top dead centre
+  const bool oneBox = M.layout.rfind("4-1", 0) == 0;
+  for (int i = 0; i < cyl; i++) {
+    const double at = fireAt.empty() ? double(i) / cyl : fireAt[size_t(i)];
+    s.fire.push_back(std::fmod(at * 720 + 60, 720.0));
+    s.col.push_back(oneBox || i >= int(bankOf.size()) ? 0 : bankOf[size_t(i)] ? 1 : 0);
+    const int c = (i < int(G.firing.size()) && G.firing[size_t(i)] ? G.firing[size_t(i)] : i + 1) - 1;
+    s.pri.push_back(lim(c < int(M.primaryLens.size()) ? M.primaryLens[size_t(c)] : M.primary[0] * (1 + 0.035 * ((c * 7) % 5 - 2)), 0.1, 1.2));
+  }
+  s.priD = M.primary[1];
+  s.sec = M.layout == "4-2-1" ? M.secondary[0] : lim(M.dump[0], 0.2, 0.6);
+  const bool banks = std::count(s.col.begin(), s.col.end(), 1) > 0 && std::count(s.col.begin(), s.col.end(), 0) > 0;
+  if (!banks) std::fill(s.col.begin(), s.col.end(), 0);
+  const bool open = M.layout == "zoomies";
+  s.lines = banks && !turbo && (open || !G.dual.empty()) ? 2 : 1;
+  s.cross = G.dual == "x" ? 0.35 : G.dual == "h" ? 0.18 : 0;
+  // the line: what comes before the last silencer, the silencer, what follows
+  double w = 0, wd = 0, before = 0, after = 0, quiet = 0;
+  int last = -1;
+  for (size_t i = 0; i < G.line.size(); i++) if (G.line[i].k == "muffler") last = int(i);
+  for (size_t i = 0; i < G.line.size(); i++) {
+    const auto& e = G.line[i];
+    if (e.k == "pipe") { w += e.len; wd += e.len * e.d; }
+    if (int(i) < last || last < 0) before += e.len;
+    else if (int(i) > last) after += e.len;
+    quiet += e.k == "cat" ? 0.4 : e.k == "res" ? 0.7 : e.k == "muffler" ? (e.type == "straight" ? 0.8 : e.type == "turbo" ? 1.2 : 1.6) : 0;
+  }
+  s.pipe = w > 0 ? wd / w : M.dump[1];
+  if (s.lines == 2 && open) s.pipe = M.primary[1] * 1.2;
+  s.mid = lim(0.4 * before, open ? 0.12 : 0.4, 2.4);
+  s.tail = lim(after + G.tips.len, open ? 0.12 : 0.25, 1.4);
+  s.big = 1.05; s.damp = 0.8; s.baffle = 0.12; s.wall = 0.99;
+  if (last >= 0) {
+    const auto& e = G.line[size_t(last)];
+    const double k = lim(e.len / 0.45, 0.5, 1.5), fat = lim(e.d / s.pipe / 3.4, 0.7, 1.3), tone1 = lim(tone.bright, 0.7, 1.25);
+    s.chA = 0.42 * k;
+    s.chB = 0.27 * k;
+    if (e.type == "straight") { s.big = 1.8 * fat; s.damp = lim(0.5 - 0.1 * (quiet - 0.8), 0.3, 0.55); s.wall = 0.95; }
+    else if (e.type == "turbo") { s.big = 2.6 * fat; s.damp = 0.34; s.baffle = 0.25; s.wall = 0.94; }
+    else { s.big = 3 * fat; s.damp = lim(0.23 * lim(2.7 / std::max(0.5, quiet), 0.65, 1.6) * tone1, 0.13, 0.4); s.baffle = 0.4; s.wall = 0.93; }
+  } else if (open) s.chA = s.chB = 0.1;
+  // the turbine's throat, for the size of the engine
+  s.turbine = lim((diesel ? 1.15e-4 : 1.75e-4) * dispTot * 1000, 1e-4, 4e-3);
+  return s;
+}
+
+// this cylinder's spark is near: its fuel, its strength, and whether it lights
+void EngineSynth::pipeCharge(int k, bool fires, double idleish, const AfCharge& left) {
+  double share = fires ? 1 : 0;
+  if (!diesel && cutK > 0 && (fires || evCut)) {  // (the injectors cut one by one, as in cylBurn)
+    const double turn = std::fmod(k * 0.618 + 0.3, 1.0);
+    share = std::max(0.0, std::min(1.0, (1 - cutK) * 1.7 - 0.7 * turn));
+  }
+  const double ck = cylK[size_t(k) % cylK.size()];
+  const double heat = share * (1 + (ck - 1) * 0.7) * (1 + gauss() * (0.5 * burnCov_ + 0.05 * coldCool + 0.02 * idleish));
+  pipes_->charge(k, diesel ? share : 1, std::max(0.0, heat), share > 0.02);
+  pipeCtl_.retard = 24 * retK * (1 - 0.5 * charge01()) + 10 * coldCool * (1 - charge01()) + 20 * std::max(0.0, left.late - 0.2);
+}
+
+void EngineSynth::pipeStep(double cycleHz, bool firingOK, bool ctl) {
+  PipeCtl& c = pipeCtl_;
+  if (ctl) {
+    c.rpm = std::max(60.0, rpm);
+    c.gas = diesel ? charge01() : thr;
+    c.boost = turbo ? (calibrated_ ? tb_.boostBar() : tb_.boostTargetBar() * boost)
+              : hasBlower ? 0.6 * thr * std::min(1.0, rpm / (0.5 * redline)) : 0;
+    c.gate = turbo ? tb_.gate() : 0;
+    c.Ti = tIat + (turbo ? 12 : 3);
+    c.air = dryK_;
+    const Therm t = therm();
+    c.midK = std::max(260.0, std::min(1200.0, t.midK));
+    c.tailK = std::max(260.0, std::min(1100.0, tailK));
+    c.high = vtOn;
+    c.inside = interior;
+  }
+  (void)firingOK;
+  c.dth = cycleHz / SR * 720;
+  pipes_->control(c);
+  pipes_->sample(pipeEx_, pipeIn_, pipeMe_);
+  if (pipePeaks_) pipePeaks_->push_back(float(std::fabs(pipeEx_ + pipeIn_ + pipeMe_)));
+  if (pipes_->opened && afOn)
+    for (size_t i = 0; i < charge_.size(); i++) if (pipes_->opened >> i & 1) { afRelease(charge_[i]); charge_[i] = {}; }
+  crankStep(pipes_->work);
+}
+
+double EngineSynth::pipeGainDb() const { return 20 * std::log10(pipeOut_); }
 
 // the block: the pressure's rise shakes it (a petrol engine's soft push, a diesel's hammer), the pistons cross their
 // bores at the top of the stroke (loose when cold), and both come out through the metal and the bonnet
@@ -2645,9 +2872,12 @@ void EngineSynth::thermStep(double dt, double rpmV, double mapV, double boostV, 
     const double D = std::max(0.02, geom->tips.d / 1000);
     const double U = std::min(260.0, mdot * 287 * tailK / (101325 * std::max(1, geom->tips.n) * kPi / 4 * D * D));
     jetU_ = U;
-    jetLvl_ = 0.06 * std::pow(U / 75, 1.6);
-    jetLvl_ /= 1 + jetLvl_ / 0.1;  // (a big engine on one small tip: a roar, never over the engine)
-    const double kh = 1 - std::exp(-2 * kPi * std::max(1500.0, std::min(9000.0, 1.6 * U / D)) / SR);
+    // a big engine on one small tip blows at 200 m/s and more: left whole, its rush and its eddies turned the engine into
+    // white noise. From 50 m/s up the noise levels off (as 95 m/s at most)
+    jetN_ = U <= 50 ? U : 50 + 45 * (1 - std::exp(-(U - 50) / 60));
+    jetLvl_ = 0.05 * std::pow(jetN_ / 75, 1.6);
+    jetLvl_ /= 1 + jetLvl_ / 0.06;
+    const double kh = 1 - std::exp(-2 * kPi * std::max(1500.0, std::min(9000.0, 1.6 * jetN_ / D)) / SR);
     if (ex) for (auto& o : ex->opens) o->kh = kh;
   }
   {
@@ -2678,14 +2908,20 @@ void EngineSynth::thermApply() {
   // L u' / c2: nothing for the lows, a good part of a turn for the highs. No two turns of a real engine sound alike above
   // ~1 kHz because of it, however even its burns
   const double tips = AREA(geom->tips.d) * geom->tips.n;
+  double sum = 0;
   for (auto& [pp, k] : pipeCell) {
     const TCell& c = tcells[size_t(k)];
     pp->setTempK(c.Tg);
     if (!pp->eddy) continue;
-    const double cs = 20.05 * std::sqrt(std::max(250.0, c.Tg)), U = std::min(0.35 * cs, jetU_ * tips / (pp->area * std::max(1.0, c.nPar)));
-    pp->eddyK = std::min(0.3 * pp->d, testEddy * 0.12 * (c.kind >= 2 && c.kind <= 4 ? 2.0 : 1.0) * (0.25 * jetU_ + U) * pp->len / (cs * cs) * SR);
+    const double cs = 20.05 * std::sqrt(std::max(250.0, c.Tg)), U = std::min(0.35 * cs, jetN_ * tips / (pp->area * std::max(1.0, c.nPar)));
+    pp->eddyK = std::min(0.3 * pp->d, testEddy * 0.12 * (c.kind >= 2 && c.kind <= 4 ? 2.0 : 1.0) * (0.25 * jetN_ + U) * pp->len / (cs * cs) * SR);
+    sum += pp->eddyK * pp->eddyK / std::max(1.0, c.nPar);
   }
-  eddyHz_ = std::max(60.0, std::min(450.0, 0.2 * jetU_ / (geom->tips.d / 1000)));
+  // all along the line they may not blur more than the highs: past this the note itself drowned in a hiss
+  eddySum_ = std::sqrt(sum);
+  if (const double most = 2.5 * testEddy; eddySum_ > most && most > 0)
+    for (auto& [pp, k] : pipeCell) if (pp->eddy) pp->eddyK *= most / eddySum_;
+  eddyHz_ = std::max(60.0, std::min(120.0, 0.2 * jetN_ / (geom->tips.d / 1000)));
   for (auto& j : ex->junctions) j->weigh();
   if (std::fabs(tIat - tIatSet_) > 0.05) {  // (the intake air warms slowly)
     tIatSet_ = tIat;
@@ -2801,9 +3037,10 @@ void EngineSynth::render(const SynthOut& O, int n, const EngineParams& P) {
   }
   const bool split = O.ex || O.in || O.mech;
   // soft saturation of the engine (same curve for the mix and for each separate output)
-  auto soft = [](double y) {
-    const double ay = std::fabs(y);
-    return ay < 0.6 ? y : jsSign(y) * (0.6 + 0.35 * std::tanh((ay - 0.6) / 0.35));
+  const double top = satTop_;
+  auto soft = [top](double y) {
+    const double ay = std::fabs(y) / top;
+    return ay < 0.6 ? y : jsSign(y) * top * (0.6 + 0.35 * std::tanh((ay - 0.6) / 0.35));
   };
   auto dcb = [](double x, double& X, double& Y) {
     const double y = x - X + 0.9993 * Y;
@@ -2824,15 +3061,18 @@ void EngineSynth::render(const SynthOut& O, int n, const EngineParams& P) {
     // under it at the same revs. The gain follows its own level, so the revs where a pipe resonates are not raised too
     double up = 0;
     if (ovrRef_ > 0) {
-      const double aim = 10 * std::log10(ovrRef_) - (diesel ? 9.5 : 8) + 14 * (rpm / redline - 0.72);
-      up = std::max(0.0, std::min(14.0, 0.85 * (aim - 10 * std::log10(ovrE_ + 1e-12))));
+      const bool tuned = ovrHz_ > 300;
+      double aim = 10 * std::log10(ovrRef_) - (diesel ? 9.5 : 8) + 14 * (rpm / redline - 0.72);
+      if (tuned) aim -= 1;
+      up = std::max(0.0, std::min(tuned ? 24.0 : 14.0, (tuned ? 0.95 : 0.85) * (aim - 10 * std::log10(ovrE_ + 1e-12))));
     }
     const double wO = wT * std::max(0.0, std::min(1.0, (rpm - idle * 1.1) / 1100));
     ovrW_ += (wO - ovrW_) * std::min(1.0, n / SR / 0.06);
-    gI = std::pow(10.0, ((idleGainDb + idleFixDb_ - 0.85 * loudDb_) * idleW_ + up * ovrW_) / 20);  // (idles differ less)
+    gI = std::pow(10.0, ((pipes_ ? idleFixDb_ : idleGainDb + idleFixDb_ - 0.85 * loudDb_) * idleW_ + up * ovrW_) / 20);  // (idles differ less)
+    if (pipes_) { pipeUp_ = gI; gI = 1; }
   }
   auto rnd = [this]() { return rand(); };
-  const double ovrK = 1 - std::exp(-2 * kPi * 300 / SR), ovrT = 1 / (0.12 * SR), ovrF = 1 / (0.035 * SR);  // (falls fast: heard as soon as the foot lifts)
+  const double ovrK = 1 - std::exp(-2 * kPi * ovrHz_ / SR), ovrT = 1 / (0.12 * SR), ovrF = 1 / (0.035 * SR);  // (falls fast: heard as soon as the foot lifts)
   for (int i = 0; i < n; i++) {
     if (limReq && thrT > 0.4) limiterOn = true;
     else if (!limReq || thrT < 0.25) limiterOn = false;
@@ -2890,7 +3130,8 @@ void EngineSynth::render(const SynthOut& O, int n, const EngineParams& P) {
         outMech_ += (gI - 1) * L[3];
       }
     }
-    const double o = soft(dcb(s, dcX, dcY) * 0.75);
+    // (the pipes come with their own ceiling and cabin)
+    const double o = pipes_ ? dcb(s - pipeMain_, dcX, dcY) * 0.75 : soft(dcb(s, dcX, dcY) * 0.75);
     intLp += (o - intLp) * (1 - intr * 0.75);
     double bIn = 0;
     const double bAll = blastSample(&bIn);
@@ -2902,13 +3143,17 @@ void EngineSynth::render(const SynthOut& O, int n, const EngineParams& P) {
     const double duck = 1 - std::min(0.6, 1.1 * blEnv);
     const double gs = gOn ? gb->sample(fireEv, rnd) : 0;
     if (O.mono) {
-      double v = intLp * (O.blast ? 1 : duck) + (O.blast ? 0 : blLp) + gs * gMix;
+      double v = (intLp + (pipes_ && !testMute ? pipeMono_ * 0.75 : 0)) * (O.blast ? 1 : duck) + (O.blast ? 0 : blLp) + gs * gMix;
       if (v > 0.95 || v < -0.95) v = jsSign(v) * (0.95 + 0.05 * std::tanh((std::fabs(v) - 0.95) / 0.05));
       O.mono[i] = float(v);
       if (O.blast) O.blast[i] = float(blLp);
     }
     if (split) {
-      if (O.ex) O.ex[i] = float(soft(dcb(outEx_, dcEx_[0], dcEx_[1]) * 0.75));
+      if (O.ex) {
+        const double x = dcb(outEx_, dcEx_[0], dcEx_[1]) * 0.75, y = pipes_ ? x : soft(x);
+        O.ex[i] = float(y);
+        if (sat) { sat->n++; sat->over += std::fabs(x) > 0.6 * top; sat->peak = std::max(sat->peak, std::fabs(x)); sat->in2 += x * x; sat->err2 += (x - y) * (x - y); }
+      }
       if (O.in) O.in[i] = float(soft(dcb(outIn_, dcIn_[0], dcIn_[1]) * 0.75));
       if (O.mech) O.mech[i] = float(dcb(outMech_, dcMe_[0], dcMe_[1]) * 0.75 + gs * 0.55);
       if (O.blastEx) O.blastEx[i] = float((bAll - bIn) * 1.2);

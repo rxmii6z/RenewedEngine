@@ -141,6 +141,7 @@ class Gearbox {
   GameGears game_;
   double power_ = 1;      // the ini's power, more on a car too heavy for its engine (real mode)
   double drag_ = 0.0008;  // the air drag the engine has to beat (real mode)
+  bool gamePush_ = false;  // the game pushes the car: its speed never brings the engine to the limiter
   double fd_ = 4, forceK_ = 1, tmax_ = 1;
   GearboxOut o_;
   int gear_ = 1, from_ = 1;

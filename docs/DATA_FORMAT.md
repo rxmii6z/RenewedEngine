@@ -83,7 +83,7 @@ One object per engine id. The fields are those of the synth (the same as the pro
 | `popiness` | how much the exhaust pops on lift-off (0 to 1.5) |
 | `acoustics` | the engine geometry: `bore`, `stroke` (mm), `compression` (ratio), `valves` (per cylinder, 2-5), `rodRatio` (rod length / crank radius, ~3.3), `lobeSeparation` (cam lobe centres, degrees, 98-120: smaller = more overlap), `firing` order, `exCam`, `inCam` (degrees), `manifold {layout, primary [len m, d mm], primaryLens, cross, uppipe, secondary, dump}`, `intake {runner, throttle: single or itb, tb, plenum, duct, airbox, snorkel, filter: "cone" for an open cone instead of the airbox (automatic with a tuning exhaust)}`, `fan {ratio, blades}` (engine-driven fan), `fireAt` (degrees in the cycle where each cylinder fires, in firing order, for uneven firing such as a V-twin; a RenewedEngine addition), `blower {ratio, lobes, gain}` (a Roots supercharger's whine: crank ratio, pulses per blower turn, level; a RenewedEngine addition), `gearDrive` (0-1: the whirr of a timing gear train, big diesels and race engines), `caseCompression` (two-stroke: compression ratio of the crankcase, ~1.4) |
 | `soundTone` | mix of the synth: `bright`, `rasp`, `roar`, `pulse`, `noise`, `gain`, `intake`, `idleMap`, `closedMap`, `lope` (lumpy idle of a big cam), `elecFan`, `turbo` (gain of the turbo whistle, 1 by default) and `knock` (gain of the diesel clatter, 1 by default): both RenewedEngine additions; `idleGain` (dB, RenewedEngine): brings a quiet idle up below 2 kHz (its body, not its hiss nor the turbo), fading out as the revs or the throttle rise (set per car in its `line`, so the tuning lines keep it) |
-| `afterfire` | `fuel` (`carb`, `spi`, `mpi`, `di`, `race`), `overrunFuel`, `cutDelay`, `film`, `lambdaOverrun`, `limiter` and `shiftCut` (`fuel` or `ignition`), `als` (anti-lag), `overlap` |
+| `afterfire` | `fuel` (`carb`, `spi`, `mpi`, `di`, `race`), `overrunFuel`, `cutDelay`, `film`, `lambdaOverrun`, `limiter` and `shiftCut` (`fuel` or `ignition`), `als` (anti-lag), `overlap`, `factory` (0 to 1: how clean the factory's fuelling is set, fewer misfires and pops off the gas; 0.85 by itself on a stock line with a muffler that is not `straight`) |
 | `stockExhaust` | the exhaust line of this engine's cars, unless a car says otherwise |
 
 Manifold layouts the synth knows: `4-2-1`, `4-1`, `4-1-turbo`, `3-1x2`, `3-1x2-turbo`, `rotary-turbo`, and `zoomies`
@@ -108,7 +108,8 @@ length in metres and a diameter in millimetres. `tips`: number of tips, their le
 
 A `muffler` can carry `type`, which shapes the engine's sound and the pops: `chambered` (baffles and hollow chambers, it
 booms; the default of a carburettor engine), `straight` (straight-through perforated core in wool: glasspack, sport or
-race can, the highs and the pops get through), `turbo` (S-flow, the most muffled), or none (a stock silencer).
+race can, the highs and the pops get through), `turbo` (S-flow, between the two), or none (a stock silencer, the most
+muffled; `oem` asks for it on a carburettor engine).
 
 A line can carry `dual`, for an engine with two banks: each bank gets its own pipe to the tips. `true` = nothing links
 them, `h` = an H pipe between the two, `x` = they cross. Without it the banks join into one line.
@@ -129,5 +130,6 @@ Both kinds can also carry:
 | Field | Meaning |
 |---|---|
 | `gainScale` | multiplies the loudness (`soundTone.gain`). A freer line is already louder, because the level is set on the stock line; in a car's `line` it brings the car to the loudness of its kind (measured A-weighted at full throttle against the Sultan: everyday cars 1 dB under it, trucks and supercars 0.5 to 1 dB over) |
+| `stockGain` | on a stock line only: multiplies the loudness of the car as it left the factory. Its tuning lines do not inherit it |
 | `popinessAdd` | adds to the engine's `popiness` |
 | `soundTone {...}`, `afterfire {...}` | replace those engine fields |

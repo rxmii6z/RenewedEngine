@@ -165,7 +165,14 @@ Catalog LoadCatalog(const std::string& dir, const std::map<std::string, std::str
     }
     ApplyExhaust(p, *stock);
     if (own && own->isObject()) ApplyExhaust(p, *own);
-    if (exId != stockId) {
+    if (exId == stockId) {
+      // as it left the factory: hushed (stockGain, which a tuning line does not inherit), and its fuelling set clean: it hardly pops
+      const Value& tone = p["soundTone"];
+      if (const Value* g = stock->find("stockGain")) Child(Child(p, "soundTone"), "gain") = Num(tone["gain"].number(1) * g->number(1));
+      bool silenced = false;
+      for (const Value& e : p["acoustics"]["line"].arr) silenced |= e["k"].string() == "muffler" && e["type"].string() != "straight";
+      if (silenced && p.find("afterfire") && !p["afterfire"].find("factory")) Child(Child(p, "afterfire"), "factory") = Num(0.85);
+    } else {
       // the synth calibrates its level on acoustics.line / tips (the stock line), then fits tunedLine / tunedTips:
       // a freer line comes out louder, as it would on a real car
       Value& ac = Child(p, "acoustics");

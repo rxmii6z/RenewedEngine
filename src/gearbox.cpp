@@ -63,6 +63,7 @@ double Gearbox::gameFactor(int g) const {
 
 Calibration Gearbox::calibrate(const GameGears& game, bool limiterAtTop, double fdOverride, bool gamePush) {
   game_ = game;
+  gamePush_ = gamePush;
   const int no = int(s_.ratios.size());
   const double fd0 = s_.finalDrive;
   const double upFull = 0.97 * s_.redline;
@@ -393,6 +394,12 @@ const GearboxOut& Gearbox::step(const GearboxIn& in) {
       thr = std::max(gasAbs * (a > 0.6 ? 1.0 : 0.0), 0.75 * std::sin(kPi * a));
       push = 0.6;
     }
+  }
+  // the game pushes the car as fast as it likes (downhill, nitro): the revs level off below the limiter
+  if (gamePush_ && !free) {
+    const double cap = s_.limiter - 150, from = std::min(0.94 * s_.redline, cap - 100);
+    if (gear_ == n && tgt > from) tgt = from + (cap - from) * (1 - std::exp(-(tgt - from) / (cap - from)));
+    tgt = std::min(tgt, cap);
   }
   if (freeHold_ > 0 && !free) downRate = std::min(downRate, 7000.0);  // let go of the handbrake: the clutch bites
   // a lift with the clutch or the converter slipping (above the wheels' revs): the engine slows by itself, the

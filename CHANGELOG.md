@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.4.0
+
+A new sound for the petrol engines, the original driving left untouched, and traffic you hear coming from afar.
+
+- **A new engine sound.** Every four-stroke petrol engine now plays on the sound core of the author's engine bench:
+  cylinders that breathe through real pipes, with a cleaner, fuller note. Each car keeps its own engine, exhaust, turbo
+  and gearbox. Diesels, the rotary, the two-strokes and all the pops keep their sound. `CylinderModel=2` in the ini
+  brings the old one back.
+- **The original driving, untouched.** The game's push now goes through the mod without even a rounding. Only
+  `[RealisticGearbox]` changes the driving, and it is off by default.
+- **No more limiter at top speed.** With `LimiterAtTopSpeed=0`, some cars sat on the rev limiter long before their top
+  speed. That setting is gone, and the revs now level off below the limiter, downhill and on nitro too.
+- **No more white noise.** The rush of gas and its turbulence drowned the engine's note on the Hermes, and on most old
+  V8s, vans and heavy trucks. Both are now kept under the engine on every car.
+- **Stock cars sound stock.** Factory mufflers let more of the highs through than sport ones: standard cars rasped like
+  tuned ones. They are now rounder and quieter, and old V8s hardly spit flames until you fit an exhaust.
+- **Emperor and Wayfarer.** They were missing from the list and kept the game's sound.
+- **Small economy cars** (Bravura, Previon, Cadrona, Primo, Rumpo): rougher and a little louder. They hummed on one smooth
+  note.
+- **Tuning exhausts no longer saturate.** Some were squashed two thirds of the time. Each is now set just under the limit:
+  only the short cracks touch it.
+- **Traffic heard from far away.** Up to 12 cars within 150 m instead of 4 within 50, and they fade in and out instead of
+  being cut. Far cars use a synth that costs half as much.
+- **The car you leave keeps running.** Taking another car no longer cuts its sound, and an engine that is switched off
+  runs down to a stop.
+- **Engine braking follows the exhaust.** With a tuning exhaust, lifting off was as quiet as stock and got lost next to
+  the pull. It is now as loud as that exhaust makes it.
+- **A much shorter ini.** Old ini files still work.
+
 ## 0.3.0
 
 Every cylinder is now simulated, each type of engine has its own way of running, and the turbos, the exhausts and the

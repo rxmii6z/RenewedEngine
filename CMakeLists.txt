@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(RenewedEngine VERSION 0.3.0 LANGUAGES CXX)
+project(RenewedEngine VERSION 0.4.0 LANGUAGES CXX)
 add_compile_definitions(RE_VERSION="${PROJECT_VERSION}")
 
 # GTA SA is a 32-bit game: configure with -A Win32.
@@ -12,7 +12,7 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 # Engine synth: the author's own physical engine model, from their driving simulator (its C++ core, the twin of the web
 # version), in src/synth; only its comments were translated. The mix around it (render.cpp) is ported from the
 # simulator's web audio render.
-add_library(synth STATIC src/synth/engine_synth.cpp src/synth/turbo.cpp src/synth/cylinders.cpp src/synth/chambers.cpp src/synth/car_spec.cpp src/synth/json.cpp)
+add_library(synth STATIC src/synth/engine_synth.cpp src/synth/turbo.cpp src/synth/cylinders.cpp src/synth/pipes.cpp src/synth/chambers.cpp src/synth/car_spec.cpp src/synth/json.cpp)
 target_include_directories(synth PUBLIC src/synth)
 set_target_properties(synth PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
 

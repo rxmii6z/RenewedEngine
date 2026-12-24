@@ -39,7 +39,7 @@ Status: **done** = in `data/engines.json`, the cars use it; **planned** = the ca
 | `i6-turbo-sport` | inline-6, twin turbo | 2.6-3.0 L, 3-1 x2 manifold, 7500 rpm | 8, 93 | elegy, jester | **done** |
 | `v6-turbo-sport` | V6, twin turbo | 3.0 L, 7000 rpm | 8, 38 | euros, alpha | **done** |
 | `i6-classic` | inline-6 | 4.0 L long-stroke, 4500 rpm, single pipe | 26, 95 | cabbie, manana, peren | **done** |
-| `i6-sedan` | inline-6 | 2.8 L smooth European six, 6500 rpm | 87 | sentinel, admiral | **done** |
+| `i6-sedan` | inline-6 | 2.8 L smooth European six, 6500 rpm | 87 | sentinel, admiral, emperor | **done** |
 | `v6-sedan` | V6 | 3.3 L pushrod, 5500 rpm, quiet | 26, 8 | fortune, intruder, sunrise, vincent, willard, merit, nebula, solair | **done** |
 | `v8-sedan` | V8 | 4.6 L overhead-cam cross-plane, injection, 5800 rpm, cat + dual exhaust | 87 | copcarla, copcarsf, copcarvg, premier, taxi | **done** |
 | `v8-classic` | V8 | 6.6 L big-block, soft cam, carburettor, log manifolds, 4600 rpm, single exhaust | 17, 35, 93, 95, 87 | glendale, glenshit, oceanic, tornado, hermes, remingtn, broadway, esperant, majestic, tahoma, greenwoo, regina, romero, virgo, washing, elegant, stretch | **done** |
@@ -66,7 +66,7 @@ Status: **done** = in `data/engines.json`, the cars use it; **planned** = the ca
 | `small-petrol` | single / twin | small utility engine | 62, 127, 11 | kart, mower, sweeper, tug | **done** |
 | `i4-bike` | inline-4 bike | 600-1000 cc, 12000 rpm | 125, 115, 41 | pcj600, fcr900, bf400, copbike | **done** |
 | `2t-race-bike` | 2-stroke | 500 cc racing two-stroke, 12000 rpm | 125 | nrg500 | **done** |
-| `vtwin-cruiser` | V-twin | 1.6 L cruiser, potato-potato idle | 140 | freeway | **done** |
+| `vtwin-cruiser` | V-twin | 1.6 L cruiser, potato-potato idle | 140, 41 | freeway, wayfarer | **done** |
 | `single-2t-scooter` | single 2-stroke | 50 cc scooter, buzz | 119 | faggio, pizzaboy | **done** |
 | `single-4t-dirt` | single 4-stroke | 400 cc dirt bike thump | 48 | sanchez, quad | **done** |
 | none | electric / toy | keeps the game's sound | | baggage, caddy, forklift, rcbandit, rctiger, rccam | |
@@ -185,10 +185,10 @@ Each car changes its engine's stock line and gearbox in `vehicles.json`. In shor
 
 | Engine | Shape | Gearbox | Vehicles that stand out |
 |---|---|---|---|
-| `i4-compact` | 1.6 L two-valve four, cast 4-into-1, thin single pipe, 6200 rpm | 3- or 4-speed torque converter | Cadrona: sporty, RWD, freer line, 5-speed manual; Rumpo: minibus, longer line, manual; Primo: bigger 1.8, softer |
+| `i4-compact` | 1.6 L two-valve four, cast 4-into-1 log with uneven runners, thin single pipe, 6200 rpm | 3- or 4-speed torque converter | Cadrona: sporty, RWD, freer line, 5-speed manual; Rumpo: minibus, longer line, manual; Primo: bigger 1.8, softer |
 | `v6-sedan` | 3.3 L 60° pushrod V6, log manifolds, Y-pipe, single pipe, 5500 rpm | 4-speed torque converter (3-speed on the older ones) | Fortune: hotter cams, twin tips; Solair: long wagon line, slipping 3-speed |
 | `i6-classic` | 4.0 L long-stroke overhead-valve six, one log manifold, 4600 rpm | 3-speed torque converter | Manana: small 2.5 L, FWD, 3-speed manual; Cabbie: worn and raspy |
-| `i6-sedan` | 2.8 L twin-cam six, two 3-into-1, twin tips, 6800 rpm | 5-speed manual shifted for you | Admiral: softer, FWD, 4-speed automatic |
+| `i6-sedan` | 2.8 L twin-cam six, two 3-into-1, twin tips, 6800 rpm | 5-speed manual shifted for you | Admiral: softer, FWD, 4-speed automatic; Emperor: calm, RWD, 4-speed automatic |
 | `i4-diesel` | 2.5 L turbodiesel four, side exit, 4200 rpm | 5-speed manual | Walton: old, no turbo, 4-speed with a granny first gear; Sadler (damaged): holed muffler, tired turbo |
 | `diesel-van` | 2.8 L turbodiesel five, long underfloor pipe, 4200 rpm | 5-speed manual, 4-speed automatic on the box vans | Boxville, Hotdog, Journey: bigger 3.9 L, heavy; Moonbeam, Mr. Whoopee: no turbo |
 | `i6-diesel-truck` | 12 L turbodiesel six, 2100 rpm, a heavy flywheel | 8-speed manual on the road tractors, 5-speed automatic on buses, fire trucks and vans | road tractors: vertical stack; rigid trucks and buses: long underfloor pipe (`bus-under`); Dumper: 18 L, huge wheels; Enforcer, FBI truck: smaller 6-7 L |
@@ -232,6 +232,6 @@ sequential: the shifts take 0.12 to 0.2 s.
 | `i4-bike` | 600 cc sport four, 4-2-1 header, belly box and side can, 13000 rpm | 5-speed sequential | BF-400: a 400 cc screamer to 14000 rpm; FCR-900: 900 cc, more torque, 11000 rpm; police bike: 1000 cc touring, quieter, calmer shifts |
 | `2t-race-bike` | 500 cc two-stroke V4, uneven "big bang" firing, four expansion chambers, 12500 rpm | 5-speed sequential | NRG-500 |
 | `single-2t-scooter` | 50 cc two-stroke single, small chamber and can, 8500 rpm | belt CVT (a converter with one ratio: the revs hold near 6000 while it picks up speed) | Faggio; Pizzaboy: a little more muffled |
-| `vtwin-cruiser` | 1.6 L 45-degree V-twin, uneven firing (315 / 405 degrees), shotgun pipes, 5500 rpm | 4-speed, slow shifts | Freeway |
+| `vtwin-cruiser` | 1.6 L 45-degree V-twin, uneven firing (315 / 405 degrees), shotgun pipes, 5500 rpm | 4-speed, slow shifts | Freeway; Wayfarer: tourer, quieter pipes, calmer rider |
 | `single-4t-dirt` | 400 cc four-stroke single, long header, spark-arrestor muffler, 10000 rpm | 5-speed sequential | Sanchez; Quad: heavier, 8500 rpm, a calmer driver |
 

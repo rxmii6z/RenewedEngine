@@ -30,7 +30,8 @@ sounds realistic too.
 
 ### To check in game
 
-- The simulated cylinders against `CylinderModel=0`: a pull, a lift, the muscle cars' lumpy idle, a diesel, a cold start.
+- The bench's pipes against `CylinderModel=2` (0.3.0's sound): a pull, a lift, the muscle cars' lumpy idle, a
+  cold start.
 - The V8s: the burble at idle (lumpy on the muscle cars), the soft pull of the 70s cars, the police V8.
 - Two cars with the same engine (Glendale / Oceanic / Stretch, Sabre / Buccaneer) sound different.
 - The gearboxes: the 3-speed torque converter of the 70s cars (slow, the revs flare and settle), the taxi's early
@@ -134,7 +135,7 @@ sounds realistic too.
 - **Bikes.** A second hook on the same gearbox function, called by `CBike::ProcessControl`. Two synth additions:
   two-stroke engines (`engineType: "2-stroke"`) and uneven firing (`acoustics.fireAt`). 5 engines for 10 bikes; the
   scooters have a belt CVT (a converter with one ratio). The Sultan's render is unchanged, bit for bit.
-- **Traffic.** The nearest traffic cars (4 within 50 m by default, `[Traffic]` in the ini) get the synth: one voice
+- **Traffic.** The nearest traffic cars (4 by default and 8 lighter ones, within 150 m, `[Traffic]` in the ini) get the synth: one voice
   per car, each with its own synth (a pool of built synths), and a gearbox per car that only listens (gear and revs
   from the AI's speed and pedal; its push is thrown away, AI driving stays the game's). The game's engine sound is
   muted per car. The number of traffic voices drops while the audio thread is busy.
@@ -341,3 +342,25 @@ sounds realistic too.
   barely heard on any car. Its idle flag had given it the bridge port's intake timing (poor filling at low revs), and the
   idle correction added 10 dB. Idle against the pull at 80 % revs, stock ZR-350: 15 -> 24 dB under. Engine braking, mean
   of 38 engines: +6 to +8 dB outside. 38 engines x 6 runs finite. To check in game.
+- **White noise on the Hermes.** In game. A 6.6 L V8 on one 57 mm tip blows at 230 m/s: the jet's noise and the eddies
+  followed that speed. Measured on 152 cars, the note (periodicity from 300 Hz to 2 kHz) of the worst ones: full gas 0.39
+  -> 0.77, cruise 0.40 -> 0.67, off the gas 0.32 -> 0.62. The jet levels off above 50 m/s, the eddies have a ceiling along
+  the whole line (2.5 samples), and the old V8s' line has a resonator and a 64 mm pipe. To check in game.
+- **Stock cars that sounded tuned.** In game. At full gas a stock Sunrise had 85 % of its A-weighted sound between 0.8 and
+  5 kHz, 66 % with a Transfender exhaust: the factory mufflers' losses began at 3.6 kHz, the sport ones' at 1.7. Now 1.05
+  kHz (`oem`), 1.5 (`turbo`), 2.2 (`chambered`): 52 % on that car. Stock muscle cars and V12s are 2 to 3 dB quieter
+  (`stockGain`), stock fuelling is clean (`afterfire.factory`). `popiness` is read but nothing uses it since the simulated
+  afterfire. To check in game.
+- **Engine braking on a tuning exhaust.** In game. Its level was set against the stock line's pull: 11 to 15 dB under the
+  tuned one. It is now set against the tuned line's own pull, measured from 900 Hz up and after the output's squeeze: 2 to
+  9 dB under. All 126 car and part pairs finite. To check in game.
+- **Saturation, far traffic, the car left behind.** In game. Tuned lines, 126 car and part pairs at full gas: time over the
+  output's knee 23 % on average (77 % at most) -> 6 % (14 %), 1.6 dB quieter on average. Far cars at 24 kHz: within 2 dB of
+  the full synth, half the cost; 13 voices cost 50 % of a core. Mixer checked on a simulated clock (a car passing from
+  150 m, a car gone, an engine switched off): no cut, no click. The game side is still to check.
+- **`i4-compact`, Emperor, Wayfarer.** In game. The economy four was the smoothest of the petrol fours: half orders 14 dB
+  under the whole at full gas (sport four: 6 to 8). A log manifold with uneven runners brings them to 5 to 11. The Emperor
+  and the Wayfarer had been missed: their lines of `vehicles.ide` have tabs, not commas, between two fields.
+- **The bench's sound.** The author's engine bench plugged in as the sound of the petrol four-strokes. Against the bench
+  itself: within ~2 dB per band on the gas. 126 tuned pairs: over the output's knee 0.2 % of the time (1.5 % before). Tried
+  in game: the diesels and the pops were better before, so both are back on the older sound.

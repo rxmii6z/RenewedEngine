@@ -38,7 +38,7 @@ instead of replacing it. A large exhaust on a small four is still a small four w
 | Car | Stock | Parts | State |
 |---|---|---|---|
 | Sultan | `sultan-stock`: cat, resonator, muffler, single 90 mm tip | Alien `exh_a_s` → `sultan-alien`: no cat, 76 mm pipe, no resonator, short straight-through muffler, single 120 mm tip (deep, boomy, more pops). X-Flow `exh_c_s` → `sultan-xflow`: no cat, no resonator, short sport muffler, twin 70 mm tips (raspy, higher) | **done**; check by ear in game |
-| `v8-classic` cars | `v8-classic-single`: single 57 mm pipe, big round muffler, long tailpipe | Transfender: generic lines. Loco Low (Tornado, Remington, Broadway): see below | **done** |
+| `v8-classic` cars | `v8-classic-single`: resonator, single 64 mm pipe, big round muffler, long tailpipe | Transfender: generic lines. Loco Low (Tornado, Remington, Broadway): see below | **done** |
 | `v8-muscle` cars | `v8-muscle-dual`: 70 mm pipe, small turbo-style mufflers, twin tips | Transfender: generic lines. Loco Low (Blade, Savanna, Slamvan): see below | **done** |
 | `v8-sedan` cars | `v8-sedan-dual`: cat, resonator, muffler, twin tips | Transfender: generic lines | **done** |
 | Supercars | `supercar-twin-turbo`, `gt-quad` (four centre tips), `v10-side` (side pipes), `v12-supercar-stock`, `flat6-rear` | Transfender (Cheetah only): generic lines, `exh_b_ts` is +5 dB | **done** |
@@ -62,17 +62,16 @@ The synth sets its level on the **stock** line (full throttle at 3000, 4500 and 
 line (`tunedLine` / `tunedTips` in the built profile). A freer line therefore comes out louder by itself, as on a
 real car. `gainScale` is only a correction on top of that.
 
-Measured offline (full-throttle run, chase camera, exhaust level):
+Measured offline (full throttle at top speed, chase camera, A-weighted):
 
 | Car and line | Level over stock |
 |---|---|
-| Sultan Alien | +3.6 dB |
-| Sultan X-Flow | +1.4 dB |
-| Tornado Loco Low 1 | +1.9 dB |
-| Tornado Loco Low 2 | +4.3 dB |
-| Blade Loco Low 1 | +1.9 dB |
-| Blade Loco Low 2 | +5.6 dB |
-| Washington `exh_b_l` | +3.9 dB |
+| Sultan Alien | +9.6 dB |
+| Sultan X-Flow | +8.5 dB |
+| Tornado Loco Low 1 | +13.1 dB |
+| Tornado Loco Low 2 | +14.0 dB |
+| Blade Loco Low 1 | +4.9 dB |
+| Blade Loco Low 2 | +4.6 dB |
 
 ## Muffling an everyday car
 

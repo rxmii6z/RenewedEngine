@@ -11,6 +11,7 @@
 
 #include "grw/car_spec.h"
 #include "grw/cylinders.h"
+#include "grw/pipes.h"
 #include "grw/turbo.h"
 
 namespace grw {
@@ -58,6 +59,7 @@ class EngineSynth {
  public:
   static inline double testSteep = 0.3, testJet = 1, testEddy = 1;  // the exhaust waves' steepening (0.86 x ~0.35 bar a unit); tests
   static inline bool drawnPuffs = false;  // CylinderModel=0: the drawn puffs instead of the simulated cylinders
+  static inline bool oldSound = false;    // CylinderModel=2: every engine on 0.3.0's sound, not the bench's pipes
   EngineSynth(const CarSpec& spec, double sampleRate, bool external = false, uint32_t seed = 0);
   ~EngineSynth();
   /** n samples (one block) with parameters constant over the block */
@@ -69,6 +71,7 @@ class EngineSynth {
   void flatShift(double seconds);
   /** number of pops since the start (exhaust flames) */
   int pops() const { return pops_; }
+  double eddyBlur() const { return eddySum_; }  // samples (rms), all along the line
   double jetSpeed() const { return jetU_; }  // m/s, at the tips
   /** RenewedEngine: bangs that come out of the tip as a flame (at the tip, or downstream of the last muffler and
     *  catalytic converter), since the start, and their energy (cylinder charges) */
@@ -148,12 +151,30 @@ class EngineSynth {
   /** 0..1: this model of car's own small differences (the bonnet's and the body's sound, for the render) */
   double own(int i) const { return own_[i & 15]; }
   double loudDb() const { return loudDb_; }
+  /** the four-strokes play on the engine bench's pipes (pipes.h); a rotary and a two-stroke on the older network */
+  bool onPipes() const { return pipes_ != nullptr; }
+  double pipeGainDb() const;
   double idleFixDb() const { return idleFixDb_; }
   double ovrRef() const { return ovrRef_; }
+  /** tests: what goes into the exhaust's saturation (its knee is at 0.6) */
+  struct SatProbe { double n = 0, over = 0, peak = 0, in2 = 0, err2 = 0; };
+  SatProbe* sat = nullptr;
   CylProbe* probe = nullptr;  // tests: what the cylinders do
  private:
   double charge01() const;
   bool cylOn_ = false;
+  // ---- the engine bench's sound core (pipes.h)
+  std::unique_ptr<PipeEngine> pipes_;
+  bool pipesOn_ = false;
+  double pipeOut_ = 1, pipeEx_ = 0, pipeIn_ = 0, pipeMe_ = 0, pipeMono_ = 0, pipeMain_ = 0, pipeUp_ = 1, pipeUpS_ = 1, pipeLp_ = 0, pipeLpA_ = 0.16;
+  double pipeCr_ = 10, pipeLobe_ = 110;
+  int pipeValves_ = 4;
+  std::vector<float>* pipePeaks_ = nullptr;  // (calibration only)
+  PipeCtl pipeCtl_;
+  PipeSpec pipeSpec() const;
+  void pipeCharge(int k, bool fires, double idleish, const AfCharge& left);
+  void pipeStep(double cycleHz, bool firingOK, bool ctl);
+  void crankStep(double work);
   std::vector<std::array<double, 2>> pull_;  // two-stroke: torque against its best, by rpm (the pipe's power band)
   int face_ = 0;  // rotary: the face firing now (0..5)
   Cylinders cyls_;
@@ -239,7 +260,8 @@ class EngineSynth {
   double norm = 1;
   bool calibrated_ = false;
   double burnCov_ = 0.03;  // spread of the burns, one to the next
-  double jetU_ = 0;    // the gas speed at the tips (m/s)
+  double jetU_ = 0, jetN_ = 0;  // the gas speed at the tips (m/s), and what its noise takes of it
+  double eddySum_ = 0;          // the eddies' blur all along the line (samples, before its ceiling)
   double jetLvl_ = 0;  // the tailpipe jet's level
   std::unique_ptr<synth::Gearbox> gbx;
 
@@ -302,6 +324,8 @@ class EngineSynth {
   synth::SVF blowF;
   double lopeK = 0;  // soundTone.lope: choppy idle of piston engines with a big cam overlap (0 = none)
   double idleAir_ = 0, idleOn_ = 0;  // more manifold pressure (share of outside) for the idle, and how much applies
+  double exTrim_ = 1, satTop_ = 1;  // a tuning line: its level set under the output's ceiling, and that ceiling
+  double ovrHz_ = 300;  // the ear's measure starts here (Hz)
   double idleFixDb_ = 0, ovrRef_ = 0, ovrW_ = 0, ovrLp_ = 0, ovrE_ = 0;  // the cylinders' idle against the drawn puffs' (dB)
   double own_[16] = {};  // RenewedEngine: this model of car's own small differences (0..1, from its id)
   double tickK_ = 1, altOrder_ = 6.5, efanHz_ = 308;  // tappets' level, the alternator's order, the fan blades' rate
@@ -332,6 +356,7 @@ class EngineSynth {
   double afCompDown = 0.9;  // less fuel for the film that evaporates on lift-off (0: carburettor, nothing corrects it)
   bool afCarb = false;      // carburettor: on overrun only the idle circuit feeds
   double afAtom = 0;        // misfires from poor atomisation at closed throttle and high revs (carburettor)
+  double afFactory = 0;
   double afTurbX = -1;      // turbine position on the line (m), -1 without turbo
   bool afAls = false;       // anti-lag (rally turbo)
   double afOverlapK = -1;   // forced cam overlap (otherwise computed from the cams)

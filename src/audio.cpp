@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <condition_variable>
 #include <deque>
 #include <map>
@@ -64,7 +65,7 @@ struct EngineCb : IXAudio2EngineCallback {
 };
 
 // ---- voices: one per car that sounds. The game thread writes the frames (g_m), the audio thread owns the rest.
-constexpr int kVoices = 12;
+constexpr int kVoices = 20;
 struct Voice {
   bool used = false;      // g_m
   uintptr_t key = 0;      // g_m
@@ -73,12 +74,13 @@ struct Voice {
   double interval = 1.0 / 30;
   // audio thread
   int profile = -1;
-  std::unique_ptr<grw::EngineSynth> eng;
+  std::unique_ptr<grw::EngineSynth> eng[2];  // [0] the full synth, [1] the light one (a far car); both while they cross
+  std::unique_ptr<CarRender> mix[2];
+  double part[2] = {0, 0};  // the crossfade
   grw::EngineParams par;
   bool curInit = false;
-  double fade = 0;
+  double fade = 0, die = 0;  // die: how long the engine has been switched off (s)
   int lastShift = -1;
-  std::unique_ptr<CarRender> mix;
   // flames: counted by the audio thread from its synth, taken by the game thread in AudioPush
   const grw::EngineSynth* flameEng = nullptr;
   int flameLast = 0;
@@ -104,12 +106,45 @@ void PublishTelemetry(const grw::EngineSynth& e, int profile, double now) {
   g_telSeq.store(s + 2, std::memory_order_release);
 }
 float g_scratch[kBlock * kChannels];
+
+// ---- the light voices play at half the rate, together on one bus, brought to the full rate once (a half-band filter)
+constexpr int kHalfTaps = 12;  // on each side
+struct HalfBus {
+  float x[(kBlock / 2 + 2 * kHalfTaps) * kChannels] = {};  // the last block's end, then this one
+  double h[kHalfTaps];
+  int tail = 0;  // blocks left to play after the last voice
+  HalfBus() {
+    double sum = 0;
+    for (int i = 0; i < kHalfTaps; i++) {
+      const double u = i + 0.5, w = 0.42 + 0.5 * std::cos(3.14159265358979 * u / kHalfTaps) + 0.08 * std::cos(2 * 3.14159265358979 * u / kHalfTaps);
+      h[i] = std::sin(3.14159265358979 * u) / (3.14159265358979 * u) * w;
+      sum += 2 * h[i];
+    }
+    for (double& v : h) v /= sum;
+  }
+  float* in() { return x + 2 * kHalfTaps * kChannels; }
+  void clear() { std::fill(in(), in() + kBlock / 2 * kChannels, 0.f); }
+  void addTo(float* out) {
+    constexpr int n = kBlock / 2;
+    for (int i = 0; i < n; i++)
+      for (int c = 0; c < kChannels; c++) {
+        const float* p = x + (i + kHalfTaps) * kChannels + c;
+        double mid = 0;  // halfway between p and the next one
+        for (int k = 0; k < kHalfTaps; k++) mid += h[k] * (double(p[-k * kChannels]) + p[(k + 1) * kChannels]);
+        out[(2 * i) * kChannels + c] += p[0];
+        out[(2 * i + 1) * kChannels + c] += float(mid);
+      }
+    std::memmove(x, x + n * kChannels, sizeof(float) * 2 * kHalfTaps * kChannels);
+  }
+};
+HalfBus g_half;
 int g_sounding = 0;
 
 // ---- synths are built on demand on a worker thread: the level calibration takes 30-80 ms, too long for the audio
 // thread, and building every car's every exhaust line at start-up would take far too long. A synth has its own state,
 // so two taxis need two synths: the built ones go back to a pool when their car goes away.
-constexpr size_t kKeepIdle = 10;  // idle synths kept (the player's other lines, the traffic just passed)
+constexpr int kLight = 1 << 20;   // added to a profile's index: its light synth
+constexpr size_t kKeepIdle = 16;  // idle synths kept (the player's other lines, the traffic just passed)
 std::mutex g_bm;
 std::condition_variable g_bcv;
 std::deque<int> g_want;                                         // to build, most wanted first
@@ -122,7 +157,7 @@ struct Idle { int profile; double t; std::unique_ptr<grw::EngineSynth> eng; };
 std::vector<Idle> g_idle;
 
 void WantLocked(int profile, bool first) {  // g_bm held
-  if (!g_profiles || profile < 0 || profile >= int(g_profiles->size())) return;
+  if (!g_profiles || profile < 0 || (profile & ~kLight) >= int(g_profiles->size())) return;
   g_pending[profile]++;
   if (first) g_want.push_front(profile);
   else g_want.push_back(profile);
@@ -142,9 +177,11 @@ DWORD WINAPI BuildThread(LPVOID) {
       n = g_builds++;
     }
     const double t0 = Now();
+    const size_t id = size_t(p & ~kLight);
+    const bool light = (p & kLight) != 0;
     // each copy its own seed: two cars of the same model do not sound exactly alike
-    auto s = std::make_unique<grw::EngineSynth>((*g_profiles)[size_t(p)], double(g_sr), false, 1234u + unsigned(p) + 7919u * n);
-    if (g_hooks.log) g_hooks.log("synth '%s' ready in %.0f ms", (*g_profiles)[size_t(p)].id.c_str(), (Now() - t0) * 1000);
+    auto s = std::make_unique<grw::EngineSynth>((*g_profiles)[id], light ? g_sr / 2.0 : double(g_sr), false, 1234u + unsigned(id) + 7919u * n);
+    if (g_hooks.log) g_hooks.log("synth '%s'%s ready in %.0f ms", (*g_profiles)[id].id.c_str(), light ? " (light)" : "", (Now() - t0) * 1000);
     std::lock_guard<std::mutex> lk(g_bm);
     g_pending[p]--;
     g_held[p]++;
@@ -206,7 +243,15 @@ Pose Lerp(const Pose& a, const Pose& b, double t) {
   return p;
 }
 
-// one voice's block, added to out; false when the voice has ended (faded out, its car gone)
+void DropSynths(Voice& R) {
+  for (int i = 0; i < 2; i++) {
+    if (R.eng[i]) GiveBack(R.profile + (i ? kLight : 0), std::move(R.eng[i]));
+    if (R.mix[i]) R.mix[i]->reset();
+    R.part[i] = 0;
+  }
+}
+
+// one voice's block, added to out (a light synth's to the half-rate bus); false when the voice has ended (faded out, its car gone)
 bool RenderVoice(Voice& R, float* out, int n, bool silent, std::map<int, int>& waiting) {
   EngineFrame a, b;
   double interval;
@@ -223,28 +268,46 @@ bool RenderVoice(Voice& R, float* out, int n, bool silent, std::map<int, int>& w
   const double span = b.time - a.time;
   const double t = span > 1e-4 ? std::clamp((now - delay - a.time) / span, 0.0, 1.0) : 1.0;
   const bool stale = now - b.time > 0.35;
-  const bool want = have && b.active && !stale && !silent;
+  // an engine switched off: no more spark, the revs run down in ~0.7 s, then silence
+  R.die = have && b.dying ? R.die + double(n) / g_sr : 0;
+  const bool dying = R.die > 0;
+  const bool want = have && b.active && (dying ? R.die < 0.75 : !stale) && !silent;
 
   if (b.profile >= 0 && b.profile != R.profile) {  // another car or another exhaust line
-    if (R.eng) GiveBack(R.profile, std::move(R.eng));
+    DropSynths(R);
     R.profile = b.profile;
     R.curInit = false;
     R.lastShift = b.shiftCount;
-    if (R.mix) R.mix->reset();
   }
-  if (!R.eng && R.profile >= 0 && want) R.eng = TakeSynth(R.profile, waiting);
-  grw::EngineSynth* eng = R.eng.get();
-  if (!R.mix) R.mix = std::make_unique<CarRender>(double(g_sr));
-  const double kFade = 1 - std::exp(-double(n) / (0.04 * g_sr));
+  const int L = b.light ? 1 : 0;
+  if (!R.eng[L] && R.profile >= 0 && want) R.eng[L] = TakeSynth(R.profile + (L ? kLight : 0), waiting);
+  // the full and the light synth cross in 0.15 s, once the wanted one is ready
+  const bool first = R.part[0] + R.part[1] <= 0;
+  if (R.eng[L]) {
+    const double st = first ? 1 : n / (0.15 * g_sr);
+    R.part[L] = std::min(1.0, R.part[L] + st);
+    R.part[1 - L] = std::max(0.0, R.part[1 - L] - st);
+  }
+  for (int i = 0; i < 2; i++) {
+    if (R.eng[i] && R.part[i] <= 0) {
+      GiveBack(R.profile + (i ? kLight : 0), std::move(R.eng[i]));
+      if (R.mix[i]) R.mix[i]->reset();
+    }
+    if (R.eng[i] && !R.mix[i]) R.mix[i] = std::make_unique<CarRender>(i ? g_sr / 2.0 : double(g_sr));
+  }
+  grw::EngineSynth* eng = R.eng[L] ? R.eng[L].get() : R.eng[1 - L].get();
+  // a pause cuts short; a car that goes (too far, one too many) fades away, and traffic comes in the same way
+  const double tau = silent ? 0.04 : want ? (b.soft ? 0.15 : 0.04) : dying ? 0.03 : stale ? 0.1 : 0.25;
+  const double kFade = 1 - std::exp(-double(n) / (tau * g_sr));
   R.fade += ((want && eng ? 1.0 : 0.0) - R.fade) * kFade;
-  if (!eng || (!want && R.fade < 1e-4)) {
+  if (!eng || (!want && R.fade < 1e-3)) {
     R.fade = 0;
     if (R.curInit) {
       R.curInit = false;
-      R.mix->reset();
+      for (auto& m : R.mix) if (m) m->reset();
     }
     // the car is gone (or silent for good): the voice ends, its synth goes back to the pool
-    if (!have || !b.active || stale) return false;
+    if (!have || !b.active || stale || dying) return false;
     return true;
   }
 
@@ -264,6 +327,12 @@ bool RenderVoice(Voice& R, float* out, int n, bool silent, std::map<int, int>& w
   T.humidity = b.humidity;
   T.rain = b.rain;
   T.airSpeed = b.airSpeed >= 0 ? Lerp(a.airSpeed >= 0 ? a.airSpeed : b.airSpeed, b.airSpeed, t) : -1;
+  if (dying) {
+    T.rpm = std::max(60.0, b.rpm * (1 - std::pow(R.die / 0.75, 1.3)));
+    T.throttle = T.load = T.gload = 0;
+    T.limiter = false;
+    for (auto& e : R.eng) if (e) e->flatShift(0.02);
+  }
   grw::EngineParams& C = R.par;
   if (!R.curInit) {
     C = T;
@@ -291,20 +360,31 @@ bool RenderVoice(Voice& R, float* out, int n, bool silent, std::map<int, int>& w
   if (b.shiftCount != R.lastShift) {
     R.lastShift = b.shiftCount;
     const double d = b.shiftTime, ped = b.pedal;
-    if (b.shiftKind == 2) {
-      eng->gearboxEvent("sync", 1, d * 0.55);
-      eng->gearboxEvent("clunk", 0.2 + 0.6 * ped, d + 0.03);
-    } else if (b.shiftKind == 1) {
-      if (b.flatShift > 0) eng->flatShift(b.flatShift);
-      eng->gearboxEvent("dog", 0.6 + 0.4 * std::max(ped, b.shiftUp ? 0.0 : 0.6), d * 0.5);
-      eng->gearboxEvent("clunk", 0.5 + 0.5 * ped, d);
-    } else {
-      eng->gearboxEvent("clunk", 0.15 + 0.2 * ped, d * 0.6);
+    for (auto& e : R.eng) {
+      if (!e) continue;
+      if (b.shiftKind == 2) {
+        e->gearboxEvent("sync", 1, d * 0.55);
+        e->gearboxEvent("clunk", 0.2 + 0.6 * ped, d + 0.03);
+      } else if (b.shiftKind == 1) {
+        if (b.flatShift > 0) e->flatShift(b.flatShift);
+        e->gearboxEvent("dog", 0.6 + 0.4 * std::max(ped, b.shiftUp ? 0.0 : 0.6), d * 0.5);
+        e->gearboxEvent("clunk", 0.5 + 0.5 * ped, d);
+      } else {
+        e->gearboxEvent("clunk", 0.15 + 0.2 * ped, d * 0.6);
+      }
     }
   }
 
   const double vol = g_volume * (g_hooks.volume ? g_hooks.volume() : 1.0) * R.fade * b.gain;
-  R.mix->render(*eng, C, Lerp(a.pose, b.pose, t), vol, g_scratch, n);
+  const Pose pose = Lerp(a.pose, b.pose, t);
+  for (int i = 0; i < 2; i++) {
+    if (!R.eng[i]) continue;
+    grw::EngineParams P = C;
+    R.mix[i]->render(*R.eng[i], P, pose, vol * std::sqrt(R.part[i]), g_scratch, i ? n / 2 : n);
+    float* to = i ? g_half.in() : out;
+    for (int k = 0; k < (i ? n / 2 : n) * kChannels; k++) to[k] += g_scratch[k];
+    if (i) g_half.tail = 2;
+  }
   if (b.telemetry) PublishTelemetry(*eng, R.profile, now);
   if (R.flameEng != eng) {
     R.flameEng = eng;
@@ -316,7 +396,6 @@ bool RenderVoice(Voice& R, float* out, int n, bool silent, std::map<int, int>& w
     R.flameLast = eng->flames();
     R.flameELast = eng->flameEnergy();
   }
-  for (int i = 0; i < n * kChannels; i++) out[i] += g_scratch[i];
   return true;
 }
 
@@ -325,6 +404,7 @@ void RenderBlock(float* out, int n) {
   const bool silent = g_hooks.silent && g_hooks.silent();
   std::map<int, int> waiting;
   int sounding = 0;
+  g_half.clear();
   for (Voice& v : V) {
     bool used;
     {
@@ -338,14 +418,18 @@ void RenderBlock(float* out, int n) {
     }
     // ended: free the slot, unless its car came back meanwhile
     std::lock_guard<std::mutex> lk(g_m);
-    if (v.have && v.cur.active && Now() - v.cur.time < 0.35) continue;
-    if (v.eng) GiveBack(v.profile, std::move(v.eng));
+    if (v.have && v.cur.active && !v.cur.dying && Now() - v.cur.time < 0.35) continue;
+    DropSynths(v);
     v.used = false;
     v.have = false;
     v.key = 0;
     v.profile = -1;
     v.curInit = false;
-    v.fade = 0;
+    v.fade = v.die = 0;
+  }
+  if (g_half.tail > 0) {
+    g_half.tail--;
+    g_half.addTo(out);
   }
   g_sounding = sounding;
 }
@@ -449,7 +533,7 @@ int AudioPush(const EngineFrame& f, double* flameEnergy) {
   Voice* v = nullptr;
   for (Voice& x : V) if (x.used && x.key == f.key) { v = &x; break; }
   if (!v) {
-    if (!f.active) return 0;
+    if (!f.active || f.dying) return 0;
     for (Voice& x : V) if (!x.used) { v = &x; break; }
     if (!v) return 0;  // every voice taken: this car keeps the game's sound
     v->used = true;
@@ -459,7 +543,13 @@ int AudioPush(const EngineFrame& f, double* flameEnergy) {
     v->have = false;
     v->interval = 1.0 / 30;
   }
+  // (switched off or gone: it ends where it was, as it was)
   EngineFrame c = f;
+  if ((!f.active || f.dying) && v->have) {
+    c = v->cur;
+    c.active = f.active;
+    c.dying = f.dying;
+  }
   c.time = Now();
   if (v->have) {
     const double dt = c.time - v->cur.time;

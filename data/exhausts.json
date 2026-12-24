@@ -28,13 +28,14 @@
 
   "v8-classic-single": {
     "name": "Stock 70s: single pipe, big round muffler, long tailpipe",
-    "line": [{"k": "pipe", "len": 1.2, "d": 57}, {"k": "muffler", "len": 0.6, "d": 240}, {"k": "pipe", "len": 0.9, "d": 57}],
-    "tips": {"n": 1, "len": 0.3, "d": 57}
+    "line": [{"k": "res", "len": 0.35, "d": 110}, {"k": "pipe", "len": 1.0, "d": 64}, {"k": "muffler", "len": 0.6, "d": 240, "type": "oem"}, {"k": "pipe", "len": 0.9, "d": 64}],
+    "tips": {"n": 1, "len": 0.3, "d": 64}
   },
   "v8-muscle-dual": {
     "name": "Stock muscle: wide pipe, small turbo-style mufflers, twin tips",
+    "stockGain": 0.65,
     "dual": "h",
-    "line": [{"k": "pipe", "len": 1.0, "d": 70}, {"k": "muffler", "len": 0.4, "d": 150, "type": "turbo"}, {"k": "pipe", "len": 1.2, "d": 64}],
+    "line": [{"k": "pipe", "len": 1.0, "d": 70}, {"k": "muffler", "len": 0.45, "d": 165, "type": "turbo"}, {"k": "pipe", "len": 0.8, "d": 64}, {"k": "res", "len": 0.35, "d": 105}],
     "tips": {"n": 2, "len": 0.2, "d": 64}
   },
   "v8-sedan-dual": {
@@ -56,9 +57,9 @@
   },
 
   "gt-quad": {
-    "name": "Stock GT: short racing muffler, four centre tips",
+    "name": "Stock GT: short sports muffler, four centre tips",
     "dual": "x",
-    "line": [{"k": "pipe", "len": 0.8, "d": 70}, {"k": "muffler", "len": 0.35, "d": 150, "type": "straight"}],
+    "line": [{"k": "pipe", "len": 0.8, "d": 70}, {"k": "muffler", "len": 0.35, "d": 150, "type": "turbo"}],
     "tips": {"n": 4, "len": 0.1, "d": 70}
   },
 
@@ -71,6 +72,7 @@
 
   "v12-supercar-stock": {
     "name": "Stock V12: cat, long pipe, big transverse muffler, twin tips",
+    "stockGain": 0.8,
     "dual": "true",
     "line": [
       {"k": "pipe", "len": 0.3, "d": 57},
@@ -255,13 +257,13 @@
   },
 
   "v8-sport-dual": {
-    "name": "Stock sports V8: cats, an X-pipe, two straight-through mufflers, twin tips",
+    "name": "Stock sports V8: cats, an X-pipe, two sports mufflers, twin tips",
     "dual": "h",
     "line": [
       {"k": "pipe", "len": 0.5, "d": 70},
       {"k": "cat", "len": 0.3, "d": 125},
       {"k": "pipe", "len": 1.2, "d": 70},
-      {"k": "muffler", "len": 0.45, "d": 170, "type": "straight"},
+      {"k": "muffler", "len": 0.45, "d": 170, "type": "turbo"},
       {"k": "pipe", "len": 0.9, "d": 64}
     ],
     "tips": {"n": 2, "len": 0.15, "d": 80}
@@ -449,14 +451,14 @@
 
   "tf-small": {
     "name": "Transfender exh_b_s: no cat, no resonator, the stock final muffler, small sport tip",
-    "base": "stock",
+    "base": "stock", "mufflerType": "turbo",
     "drop": ["cat", "res", "premuffler"],
     "tips": {"n": 1, "len": 0.15},
     "tipScale": 1.1
   },
   "tf-medium": {
     "name": "Transfender exh_b_m: no cat, no resonator, medium tip",
-    "base": "stock",
+    "base": "stock", "mufflerType": "turbo",
     "drop": ["cat", "res", "premuffler"],
     "tipScale": 1.2,
     "popinessAdd": 0.08

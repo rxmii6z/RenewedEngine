@@ -33,6 +33,7 @@ constexpr double kTunnelSend = 0.35, kTunnelRt = 1.6, kTunnelEr = 0.7, kTunnelCa
 constexpr double kLn10 = 2.302585092994046;
 // exterior, the game's way (see computeGeo)
 constexpr double kChaseDist = 6.0;    // m: the chase camera hears the car at gain 1
+constexpr double kFarPow = 0.85;      // further, a little less than 1/r: a far engine is still heard over the game
 constexpr double kNearGain = 1.6;     // closer than that, up to +4 dB
 // intake level outside: x2.5 as the synth lifts it in the car (1 + 1.5 x interior), up to x4 with the throttle open
 // (closed, the trickle of air through the throttle is a breath, not the engine)
@@ -151,7 +152,7 @@ void CarRender::computeGeo(const Pose& ps) {
   };
   auto lpk = [&](double fc) { return fc >= 0.45 * SR ? 1.0 : 1 - std::exp((-2 * kPi * fc) / SR); };
   const double r0 = std::max(0.05, Len(Sub(ps.car, L)));
-  const double gDist = std::min(kNearGain, kChaseDist / r0);
+  const double gDist = std::min(kNearGain, r0 < kChaseDist ? kChaseDist / r0 : std::pow(kChaseDist / r0, kFarPow));
   // a car behind the scenery (a wall, the ground over a tunnel): only its low end comes through, much quieter (the
   // game's own sounds have no occlusion; a car under the ground sounded as if it drove next to the camera)
   const double oc = std::clamp(ps.occl, 0.0, 1.0);
@@ -311,6 +312,7 @@ void CarRender::render(grw::EngineSynth& eng, grw::EngineParams& P, const Pose& 
     agc_ += (g_.agc - agc_) * (1 - std::exp(-n / (1.2 * SR)));
   }
   const int wp0 = wp_;
+  const double body = eng.onPipes() ? 0 : bodyK_;  // (the bench's mix has its own block)
   // detonations sound for as long as something is left of them in the lines and the filters
   popLeft_ = std::max(0, popLeft_ - n);
   for (int i = 0; i < n; i++) if (std::fabs(bEx_[i]) > 1e-7f || std::fabs(bIn_[i]) > 1e-7f) { popLeft_ = kLine + int(0.05 * SR); break; }
@@ -337,7 +339,7 @@ void CarRender::render(grw::EngineSynth& eng, grw::EngineParams& P, const Pose& 
     line_[1][w2] = in_[i] * 0.9f * kExtTrim; line_[1][w2 + 1] = bIn_[i] * kExtTrim;
     bodyLp_ += (ex_[i] - bodyLp_) * bodyA_[0];
     bodyHp_ += (bodyLp_ - bodyHp_) * bodyA_[1];
-    line_[2][w2] = float((mech_[i] * kMechExt + (bodyLp_ - bodyHp_) * bodyK_) * 0.9) * kExtTrim; line_[2][w2 + 1] = 0;
+    line_[2][w2] = float((mech_[i] * kMechExt + (bodyLp_ - bodyHp_) * body) * 0.9) * kExtTrim; line_[2][w2 + 1] = 0;
     bufIn_[i] = inL;
     bufExt_[i] = ext_;
   }
@@ -393,6 +395,7 @@ void CarRender::render(grw::EngineSynth& eng, grw::EngineParams& P, const Pose& 
       const double red = Reduction(std::max(std::fabs(pL), std::fabs(pR)));
       envX_ = red > envX_ ? red + (envX_ - red) * atk : red + (envX_ - red) * relX;
       const double gk = GainDb(envX_) * kMakeup;
+      stats.red += envX_;
       const double pbL = bL * vol * kPopEx, pbR = bR * vol * kPopEx;
       const double ap = std::max(std::fabs(pbL), std::fabs(pbR));
       popEnvX_ = ap > popEnvX_ ? ap : popEnvX_ * popRel;
@@ -407,6 +410,8 @@ void CarRender::render(grw::EngineSynth& eng, grw::EngineParams& P, const Pose& 
       oL += cabL_ * vol * (1 - ext) * kTunnelInCar;
       oR += cabR_ * vol * (1 - ext) * kTunnelInCar;
     }
+    stats.m++;
+    stats.clip += std::fabs(oL) > 0.7;
     out[i * 2] = float(Clip(oL));
     out[i * 2 + 1] = float(Clip(oR));
   }

@@ -17,7 +17,7 @@ handling, horns, radio, tyres and crashes are not touched.
 
 ### What you get
 
-- **158 vehicles with their own engine.** Every car and bike of the game uses one of 38 engines written for GTA's
+- **154 vehicles with their own engine.** Every car and bike of the game uses one of 38 engines written for GTA's
   cars: a 60s big-block V8, a 90s cop-car V8, a rally turbo flat-four, a rotary, a V12 supercar, a farm diesel, a
   two-stroke scooter, and more. Cars that share an engine still sound different, because each has its own exhaust
   line, its own idle and its own gearing. The list is in [docs/VEHICLES.md](docs/VEHICLES.md).
@@ -42,8 +42,8 @@ handling, horns, radio, tyres and crashes are not touched.
 - **Each car's own rev limiter.** An old car's breaker cut goes *ra-ta-ta*, an injected car's fuel cut goes *brrrap*,
   a sports car's ignition cut bangs, and a V12 just holds its revs. A diesel has no limiter: its governor tapers the
   fuel off.
-- **Traffic too.** The 4 nearest cars driven by somebody else get the same engine sound. Beyond that, traffic keeps
-  the game's sound.
+- **Traffic too.** The 4 nearest cars driven by somebody else get the same engine sound, and 8 more within 150 m a
+  lighter version of it. They fade in and out with the distance.
 - **Walls and tunnels.** A car hidden by the scenery sounds muffled: behind a building, or in a tunnel under your
   feet. In a tunnel or a covered car park, the engines echo off the concrete.
 - **Inside and outside.** In the bonnet or bumper view you hear the cabin: more intake, more mechanical noise. From
@@ -66,22 +66,21 @@ To uninstall, delete those three.
 
 ### Settings
 
-Everything is in `RenewedEngine.ini`, with a comment above each line. If you delete a line, that setting goes back to
-its default.
+The cars drive exactly as in the original game unless you turn on `[RealisticGearbox]`. If you delete a line of
+`RenewedEngine.ini`, that setting goes back to its default. The settings marked * are not in the file: add them if you
+need them.
 
 | Setting | Default | What it does |
 |---|---|---|
 | `Volume` | `0.6` | engine volume; the game's SFX slider applies on top |
 | `MuteVanillaEngine` | `1` | mutes the game's own engine sound on the cars that have a synthesized engine |
-| `CylinderModel` | `1` | each engine is simulated cylinder by cylinder; `0` plays the simpler exhaust pulses of 0.2.0 |
+| `CylinderModel` * | `1` | each engine is simulated cylinder by cylinder; `2` plays the sound of 0.3.0, `0` the simpler exhaust pulses of 0.2.0 |
 | `TunnelEcho` | `1` | in a tunnel or a covered car park, the engines echo off the walls |
 | `ExhaustFlames` | `1` | a flame out of the exhaust when it bangs at the tip or past the last muffler (open pipes, the decat tuning lines) |
-| `Telemetry` | `0` | `1` shows a panel of what the engine simulates while you drive: revs, manifold pressure, fuel and ignition cuts, lambda, misfires and pops, intake, water and oil temperatures, exhaust gas and wall temperatures, catalytic converter, turbo (shaft speed, boost, wastegate, relief valve, surge) and the gearbox. `TelemetryKey` hides or shows it (default `118` = F7), `TelemetryScale` sets its size |
-| `[Gearbox] VanillaDriving` | `1` | the cars drive exactly as in the game, and the gearbox only makes the sound; `0` lets the simulated engine push the car (its torque, its turbo, the cuts while shifting and on the limiter) |
-| `[Gearbox] LimiterAtTopSpeed` | `1` | how the gearing is fitted to each car's top speed |
+| `Telemetry` | `0` | `1` shows a panel of what the engine simulates while you drive: revs, manifold pressure, fuel and ignition cuts, lambda, misfires and pops, intake, water and oil temperatures, exhaust gas and wall temperatures, catalytic converter, turbo (shaft speed, boost, wastegate, relief valve, surge) and the gearbox. `TelemetryKey` * hides or shows it (default `118` = F7), `TelemetryScale` * sets its size |
 | `[RealisticGearbox] Enabled` | `0` | `1` = your car is pushed by its own engine (torque, turbo lag, gears, weight) instead of the game's acceleration; the driving changes. `Power` scales it, `EngineBraking` holds the car back off the gas |
-| `[Traffic] Enabled`, `Cars`, `Distance`, `Volume` | `1`, `4`, `50`, `1.0` | the traffic cars that get the synthesized sound: how many, within how many metres, and how loud |
-| `[Traffic] OccludeGameSounds` | `1` | a car hidden by the scenery is muffled, its horn and siren too |
+| `[Traffic] Enabled`, `Cars`, `Distance` *, `Volume` | `1`, `4`, `150`, `1.0` | the traffic cars that get the synthesized sound: how many in full (8 more, further away, get a lighter version), within how many metres, and how loud |
+| `[Traffic] OccludeGameSounds` * | `1` | a car hidden by the scenery is muffled, its horn and siren too |
 | `[Vehicles]` | | give a car another engine (`sultan=v8-muscle`), or `off` to keep the game's sound for it |
 
 ### Compatibility
@@ -131,7 +130,7 @@ sound volume hook (mutes the game's engine,
   camera), runs the gearbox and pushes a small frame. It never waits for the audio.
 - **The gearbox** (`src/gearbox.cpp`) turns the game's speed and pedal into the revs, the throttle and the load of
   that car's own transmission: converter slip and lock-up, clutch, shift times, blips, flat shifts. With
-  `VanillaDriving=0` it also scales the game's thrust by the engine's torque curve.
+  `[RealisticGearbox]` it also gives the car its push.
 - **The synth** (`src/synth`) is a physical engine model. Each cylinder (or rotor face) has its own volume, gas, burn and
   valves or ports. A waveguide network carries what leaves it through the manifold and the exhaust line. A thermal
   model sets the gas temperature and so the speed of sound in the pipes. On top of that run the intake, a mechanical

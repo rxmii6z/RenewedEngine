@@ -20,6 +20,9 @@ struct EngineFrame {
   uintptr_t key = 0;      // the vehicle: one voice per key
   double gain = 1;        // this car's level (traffic setting)
   bool active = false;    // a car is synthesized
+  bool dying = false;     // its engine has just been switched off: it runs down and stops
+  bool soft = false;      // comes in slowly (traffic)
+  bool light = false;       // the light synth: half the sample rate, half the cost
   int profile = -1;       // index into the profiles
   double rpm = 800, throttle = 0, load = 0, outRev = 0, speed = 0;
   int synthGear = 1;
