@@ -3,6 +3,8 @@
 
 #include <grw/engine_synth.h>
 
+#include <emmintrin.h>
+
 #include <algorithm>
 #include <cmath>
 
@@ -54,7 +56,13 @@ double Clip(double v) {
   const double a = std::fabs(v);
   return a < 0.7 ? v : (v < 0 ? -1 : 1) * (0.7 + 0.3 * std::tanh((a - 0.7) / 0.3));
 }
-double Db(double a) { return a > 1e-9 ? 20 * std::log10(a) : -180; }
+/** the limiter's gain reduction (dB) at this level: none under its knee (-6 dB) */
+double Reduction(double a) {
+  if (a < 0.5) return 0;
+  const double lvl = 20 * std::log10(a);
+  return lvl - CurveDb(lvl);
+}
+double GainDb(double red) { return red < 1e-4 ? 1.0 : std::exp(-red * kLn10 / 20); }
 
 }  // namespace
 
@@ -154,7 +162,6 @@ void CarRender::computeGeo(const Pose& ps) {
     const V3 v = Sub(P, L);
     const double r = std::max(0.05, Len(v));
     directivity(s, Mul(Sub(L, P), 1 / r));
-    g_.delay[i] = kFixedDelay;  // no Doppler
     g_.gain[i] = gDist * dg * gOcc;
     g_.lp[i] = lpk(std::min(std::min(FcAir(r0), df), fOcc));
     pan(Mul(v, 1 / r), i);
@@ -165,8 +172,8 @@ void CarRender::computeGeo(const Pose& ps) {
   g_.revT = 0.5;
 }
 
-// the paths, one at a time over the whole block (independent; read at least one sample behind)
-void CarRender::taps(int n, int wp0, double kD) {
+// the paths, one at a time over the whole block, both ears together (SSE2; read at least one sample behind)
+void CarRender::taps(int n, int wp0, bool pops) {
   constexpr int LM = kLine - 1;
   std::fill(bufPL_, bufPL_ + n, 0.0);
   std::fill(bufPR_, bufPR_ + n, 0.0);
@@ -175,71 +182,55 @@ void CarRender::taps(int n, int wp0, double kD) {
   std::fill(bufRin_, bufRin_ + n, 0.0);
   // (in a tunnel the reverb is much bigger: the detonations get less of it, or their tail would cover the engine)
   const double kRin = (2.0 * kPopEx) / 3.5 * (1 - 0.55 * tunnel_);
+  auto sum = [](__m128d v) { return _mm_cvtsd_f64(_mm_add_sd(v, _mm_unpackhi_pd(v, v))); };
   for (int s = 0; s < kSrc; s++) {
+    if (!rOn_[s]) continue;
     const float* line = line_[s].data();
-    for (int k = 0; k < kTaps; k++) {
-      const int q = s * kTaps + k;
-      const double target = g_.delay[q];
-      double d1 = sD1_[q], d2 = sD2_[q];
-      if (!rOn_[q]) {
-        for (int i = 0; i < n; i++) { d1 += (target - d1) * kD; d2 += (d1 - d2) * kD; }
-        sD1_[q] = d1;
-        sD2_[q] = d2;
-        continue;
-      }
-      const double g0 = rG0_[q], dg = rDg_[q], gl0 = rGl0_[q], dgl = rDgl_[q], gr0 = rGr0_[q], dgr = rDgr_[q];
-      const double lp0 = rLp0_[q], dlp = rDlp_[q], itd0 = rItd0_[q], ditd = rDitd_[q];
-      double ZL = zl_[q], ZR = zr_[q], BL = bl_[q], BR = br_[q], BL2 = bl2_[q], BR2 = br2_[q];
-      const bool direct = k == 0, blast = s < 2;  // the engine block has no detonations
-      for (int i = 0; i < n; i++) {
-        d1 += (target - d1) * kD;
-        d2 += (d1 - d2) * kD;
-        const double gg = g0 + dg * i, gl = gl0 + dgl * i, gr = gr0 + dgr * i, lp = lp0 + dlp * i, h = (itd0 + ditd * i) * 0.5;
-        const int wpi = wp0 + i;
-        // interpolated read: left ear
-        double d = d2 + h;
-        d = d < 1 ? 1 : d > kLine - 4 ? kLine - 4 : d;
-        double pos = wpi - d;
-        if (pos < 0) pos += kLine;
-        int i0 = int(pos);
-        double f = pos - i0;
-        int j0 = (i0 & LM) * 2, j1 = ((i0 + 1) & LM) * 2;
-        const double aL = line[j0] + (line[j1] - line[j0]) * f;
-        const double bLs = blast ? line[j0 + 1] + (line[j1 + 1] - line[j0 + 1]) * f : 0;
-        // right ear
-        d = d2 - h;
-        d = d < 1 ? 1 : d > kLine - 4 ? kLine - 4 : d;
-        pos = wpi - d;
-        if (pos < 0) pos += kLine;
-        i0 = int(pos);
-        f = pos - i0;
-        j0 = (i0 & LM) * 2;
-        j1 = ((i0 + 1) & LM) * 2;
-        const double aR = line[j0] + (line[j1] - line[j0]) * f;
-        ZL += (aL - ZL) * lp;
-        ZR += (aR - ZR) * lp;
-        bufPL_[i] += ZL * gg * gl;
-        stats.heard[s] += (ZL * gg * gl) * (ZL * gg * gl);
-        bufPR_[i] += ZR * gg * gr;
-        if (!blast) {
-          if (direct) bufRin_[i] += (ZL + ZR) * 0.5;
-          continue;
-        }
-        const double bRs = line[j0 + 1] + (line[j1 + 1] - line[j0 + 1]) * f;
+    __m128d gain = _mm_set_pd(rG0_[s] * rGr0_[s], rG0_[s] * rGl0_[s]);
+    const __m128d gain1 = _mm_set_pd((rG0_[s] + rDg_[s] * n) * (rGr0_[s] + rDgr_[s] * n), (rG0_[s] + rDg_[s] * n) * (rGl0_[s] + rDgl_[s] * n));
+    const __m128d dGain = _mm_mul_pd(_mm_sub_pd(gain1, gain), _mm_set1_pd(1.0 / n));
+    __m128d lp = _mm_set1_pd(rLp0_[s]);
+    const __m128d dLp = _mm_set1_pd(rDlp_[s]);
+    __m128d Z = _mm_set_pd(zr_[s], zl_[s]), B = _mm_set_pd(br_[s], bl_[s]), B2 = _mm_set_pd(br2_[s], bl2_[s]), heard = _mm_setzero_pd();
+    // the read positions: a whole part and a fraction per ear, sliding with the interaural delay
+    double hl = kFixedDelay + rItd0_[s] * 0.5, hr = kFixedDelay - rItd0_[s] * 0.5;
+    const double dh = rDitd_[s] * 0.5;
+    const bool blast = pops && s < 2;  // the engine block has no detonations
+    for (int i = 0; i < n; i++, hl += dh, hr -= dh) {
+      const int ql = int(hl) + 1, qr = int(hr) + 1, w = wp0 + i + kLine;
+      const float *l0 = line + ((w - ql) & LM) * 2, *l1 = line + ((w - ql + 1) & LM) * 2;
+      const float *r0 = line + ((w - qr) & LM) * 2, *r1 = line + ((w - qr + 1) & LM) * 2;
+      const __m128d f = _mm_set_pd(qr - hr, ql - hl);
+      const __m128d x0 = _mm_set_pd(r0[0], l0[0]), x1 = _mm_set_pd(r1[0], l1[0]);
+      const __m128d x = _mm_add_pd(x0, _mm_mul_pd(_mm_sub_pd(x1, x0), f));
+      Z = _mm_add_pd(Z, _mm_mul_pd(_mm_sub_pd(x, Z), lp));
+      const __m128d out = _mm_mul_pd(Z, gain);
+      heard = _mm_add_pd(heard, _mm_mul_pd(out, out));
+      _mm_storel_pd(bufPL_ + i, _mm_add_sd(_mm_load_sd(bufPL_ + i), out));
+      _mm_storel_pd(bufPR_ + i, _mm_add_sd(_mm_load_sd(bufPR_ + i), _mm_unpackhi_pd(out, out)));
+      double rin = sum(Z) * 0.5;
+      if (blast) {
         // detonations: two low-passes in series (12 dB/octave)
-        BL += (bLs - BL) * lp;
-        BR += (bRs - BR) * lp;
-        BL2 += (BL - BL2) * lp;
-        BR2 += (BR - BR2) * lp;
-        bufBL_[i] += BL2 * gg * gl;
-        bufBR_[i] += BR2 * gg * gr;
+        const __m128d y0 = _mm_set_pd(r0[1], l0[1]), y1 = _mm_set_pd(r1[1], l1[1]);
+        const __m128d y = _mm_add_pd(y0, _mm_mul_pd(_mm_sub_pd(y1, y0), f));
+        B = _mm_add_pd(B, _mm_mul_pd(_mm_sub_pd(y, B), lp));
+        B2 = _mm_add_pd(B2, _mm_mul_pd(_mm_sub_pd(B, B2), lp));
+        const __m128d bo = _mm_mul_pd(B2, gain);
+        _mm_storel_pd(bufBL_ + i, _mm_add_sd(_mm_load_sd(bufBL_ + i), bo));
+        _mm_storel_pd(bufBR_ + i, _mm_add_sd(_mm_load_sd(bufBR_ + i), _mm_unpackhi_pd(bo, bo)));
         // the surroundings send the detonations back: their echo carries further than the steady sound
-        if (direct) bufRin_[i] += (ZL + ZR) * 0.5 + (BL2 + BR2) * kRin;
+        rin += sum(B2) * kRin;
       }
-      sD1_[q] = d1;
-      sD2_[q] = d2;
-      zl_[q] = ZL; zr_[q] = ZR; bl_[q] = BL; br_[q] = BR; bl2_[q] = BL2; br2_[q] = BR2;
+      bufRin_[i] += rin;
+      gain = _mm_add_pd(gain, dGain);
+      lp = _mm_add_pd(lp, dLp);
     }
+    stats.heard[s] += _mm_cvtsd_f64(heard);
+    _mm_storel_pd(&zl_[s], Z); _mm_storeh_pd(&zr_[s], Z);
+    if (blast) {
+      _mm_storel_pd(&bl_[s], B); _mm_storeh_pd(&br_[s], B);
+      _mm_storel_pd(&bl2_[s], B2); _mm_storeh_pd(&br2_[s], B2);
+    } else bl_[s] = br_[s] = bl2_[s] = br2_[s] = 0;
   }
 }
 
@@ -249,6 +240,13 @@ void CarRender::render(grw::EngineSynth& eng, grw::EngineParams& P, const Pose& 
   constexpr int LM = kLine - 1;
   extT_ = pose.exterior ? 1 : 0;
   thrNow_ = std::min(1.0, std::max(0.0, P.throttle) / 0.5);
+  // the bonnet and the bay colour what the block radiates: each model of car its own band and level
+  if (const double id = eng.own(0) + eng.own(3); id != bodyId_) {
+    bodyId_ = id;
+    bodyA_[0] = 1 - std::exp(-2 * kPi * kBodyHi * (0.6 + 0.9 * eng.own(0)) / sr_);
+    bodyA_[1] = 1 - std::exp(-2 * kPi * kBodyLo * (0.6 + 1.0 * eng.own(3)) / sr_);
+    bodyK_ = kBody * (0.6 + 0.8 * eng.own(9));
+  }
   if (pose.exterior) computeGeo(pose);
   else havePose_ = false;  // back outside later: a cut
 
@@ -281,7 +279,7 @@ void CarRender::render(grw::EngineSynth& eng, grw::EngineParams& P, const Pose& 
   const double atk = std::exp(-1 / (0.002 * SR)), rel = std::exp(-1 / (0.2 * SR)), relX = std::exp(-1 / (0.1 * SR));
   const bool spat = ext_ > 1e-3 || extT_ > 0;
   const bool reverb = spat || tunnel_ > 0;
-  const double kBlk = 1 - std::exp(-n / (0.03 * SR)), kD = kTau(0.02);
+  const double kBlk = 1 - std::exp(-n / (0.03 * SR));
   if (reverb) {
     const double rv = (spat ? g_.rev : 0.008) + kTunnelSend * tunnel_, rt = (spat ? g_.revT : 0.5) + (kTunnelRt - 0.5) * tunnel_;
     revSend_ += (rv - revSend_) * kBlk;
@@ -292,9 +290,8 @@ void CarRender::render(grw::EngineSynth& eng, grw::EngineParams& P, const Pose& 
   }
   if (spat) {
     for (int i = 0; i < kN; i++) {
-      if (g_.jump[i] || std::fabs(g_.delay[i] - sD2_[i]) > 0.1 * SR) {
-        // camera change: the delay jumps, the sound fades back in
-        sD1_[i] = sD2_[i] = std::min(g_.delay[i], double(kLine - 64));
+      if (g_.jump[i]) {
+        // camera change: the sound fades back in
         sG_[i] = 0;
         sGl_[i] = g_.gl[i]; sGr_[i] = g_.gr[i]; sLp_[i] = g_.lp[i]; sItd_[i] = g_.itd[i];
         g_.jump[i] = false;
@@ -314,20 +311,24 @@ void CarRender::render(grw::EngineSynth& eng, grw::EngineParams& P, const Pose& 
     agc_ += (g_.agc - agc_) * (1 - std::exp(-n / (1.2 * SR)));
   }
   const int wp0 = wp_;
+  // detonations sound for as long as something is left of them in the lines and the filters
+  popLeft_ = std::max(0, popLeft_ - n);
+  for (int i = 0; i < n; i++) if (std::fabs(bEx_[i]) > 1e-7f || std::fabs(bIn_[i]) > 1e-7f) { popLeft_ = kLine + int(0.05 * SR); break; }
+  // the in-car mix is only worked out while it is heard
+  const bool cabin = extT_ < 0.5 || ext_ < 0.9999;
   for (int i = 0; i < n; i++) {
     ext_ += (extT_ - ext_) * kExt;
     // in-car mix
-    double inL;
-    {
+    double inL = 0;
+    if (cabin) {
       double y = directLp_.tick(mono_[i] * 0.9) * kDirectGain * kPan;
       y *= vol;
-      const double lvl = Db(std::fabs(y));
-      const double red = lvl - CurveDb(lvl);
+      const double red = Reduction(std::fabs(y));
       env_ = red > env_ ? red + (env_ - red) * atk : red + (env_ - red) * rel;
       // a detonation briefly flattens the rest: the engine fades under it
       const double bp = blast_[i] * vol * kPopIn * kPan;
       popEnv_ = std::fabs(bp) > popEnv_ ? std::fabs(bp) : popEnv_ * popRel;
-      inL = (y * std::exp(-env_ * kLn10 / 20) * kMakeup) / (1 + 2.5 * popEnv_) + bp;
+      inL = (y * GainDb(env_) * kMakeup) / (1 + 2.5 * popEnv_) + bp;
     }
     // outside: the sources go into their delay lines
     const int w2 = ((wp0 + i) & LM) * 2;
@@ -336,11 +337,11 @@ void CarRender::render(grw::EngineSynth& eng, grw::EngineParams& P, const Pose& 
     line_[1][w2] = in_[i] * 0.9f * kExtTrim; line_[1][w2 + 1] = bIn_[i] * kExtTrim;
     bodyLp_ += (ex_[i] - bodyLp_) * bodyA_[0];
     bodyHp_ += (bodyLp_ - bodyHp_) * bodyA_[1];
-    line_[2][w2] = float((mech_[i] * kMechExt + (bodyLp_ - bodyHp_) * kBody) * 0.9) * kExtTrim; line_[2][w2 + 1] = 0;
+    line_[2][w2] = float((mech_[i] * kMechExt + (bodyLp_ - bodyHp_) * bodyK_) * 0.9) * kExtTrim; line_[2][w2 + 1] = 0;
     bufIn_[i] = inL;
     bufExt_[i] = ext_;
   }
-  if (spat) taps(n, wp0, kD);
+  if (spat) taps(n, wp0, popLeft_ > 0);
   else std::fill(bufRin_, bufRin_ + n, 0.0);
   // the walls' first reflections: across the tunnel and back (left), twice across (right), the ceiling in between
   const int erD1 = std::clamp(int(2 * tunnelW_ / 343 * SR), 32, kEr - 2), erD2 = std::clamp(int(4 * tunnelW_ / 343 * SR), 64, kEr - 2);
@@ -389,10 +390,9 @@ void CarRender::render(grw::EngineSynth& eng, grw::EngineParams& P, const Pose& 
       const double sa = std::sqrt(agc);
       bL *= sa;
       bR *= sa;
-      const double lvl = Db(std::max(std::fabs(pL), std::fabs(pR)));
-      const double red = lvl - CurveDb(lvl);
+      const double red = Reduction(std::max(std::fabs(pL), std::fabs(pR)));
       envX_ = red > envX_ ? red + (envX_ - red) * atk : red + (envX_ - red) * relX;
-      const double gk = std::exp(-envX_ * kLn10 / 20) * kMakeup;
+      const double gk = GainDb(envX_) * kMakeup;
       const double pbL = bL * vol * kPopEx, pbR = bR * vol * kPopEx;
       const double ap = std::max(std::fabs(pbL), std::fabs(pbR));
       popEnvX_ = ap > popEnvX_ ? ap : popEnvX_ * popRel;

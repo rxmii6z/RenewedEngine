@@ -13,6 +13,8 @@ struct GameTelemetry {
   int gear = 1, gears = 5;
   double kmh = 0, torque = 0, lockup = 0, thrustMul = 1;
   bool shifting = false, vanillaDrive = true;
+  bool real = false;  // the realistic gearbox pushes the car: accel (m/s2)
+  double accel = 0;
   double cpu = 0;
   std::string weather;  // the game's weather and hour
   double airC = 20, humidity = 0.5, rain = 0, wind = 0, airSpeed = 0;

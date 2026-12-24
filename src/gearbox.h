@@ -45,6 +45,14 @@ struct GearboxSpec {
   std::vector<std::array<double, 2>> torque;  // rpm, Nm (full load, full boost)
   bool turbo = false;
   double spoolStart = 2500, spoolRange = 2000, boostBar = 0.7;
+  // [RealisticGearbox]: the push is the engine's own (torque x gearing / wheel radius over the car's weight) instead of
+  // the game's: GearboxOut::accel
+  bool real = false;
+  double mass = 1500;          // kg
+  double drag = 0.0008;        // the game's air drag: a = drag v2 (m/s2, m/s)
+  double realDrag = 0.0003;    // a real car's: 0.6 x frontal area x Cd / mass
+  double efficiency = 0.88;    // gearbox and axle
+  double power = 1;            // the ini's Power
 };
 
 /** the game's gearbox for this handling: speeds in m/s, index = gear (1..n) */
@@ -69,6 +77,7 @@ struct GearboxIn {
   int vanillaGear = 1;    // the game's own gear (0 = reverse)
   int cheat = 0;          // the game's thrust cheat argument (1: x1.2, 2: fixed factor)
   bool handbrake = false;
+  double slope = 0;       // m/s2 that gravity takes from the car (uphill > 0), real mode
 };
 
 struct GearboxOut {
@@ -90,6 +99,8 @@ struct GearboxOut {
   int shiftKind = 0;      // last shift: 0 torque converter, 1 dual clutch, 2 manual (driver)
   double flatShift = 0;   // last shift: ignition cut with the throttle held (s), 0 = none
   double lockup = 0;      // converter lock-up clutch, 0..1
+  bool real = false;      // real mode: accel replaces the game's push (not in reverse, nor in a burnout)
+  double accel = 0;       // m/s2 at the driven wheels, negative = engine braking
 };
 
 class Gearbox {
@@ -111,6 +122,8 @@ class Gearbox {
   double finalDrive() const { return fd_; }
   /** full-load torque at rpm (Nm) */
   double torqueAt(double rpm) const;
+  /** real mode: the hardest first gear pulls (m/s2) */
+  double firstGearPull() const { return pull(1, tmax_ * power_); }
   /** the game's per-gear thrust factor */
   double gameFactor(int g) const;
 
@@ -122,14 +135,18 @@ class Gearbox {
   double ourForce(int g, double rpm) const;  // steady state, in units of the game's top-gear factor
   double coupled(int g, double v, double gas) const;  // engine rpm driven by the wheels in gear g
   double freeFall(double rpm, double thr) const;      // rpm/s the engine loses on its own
+  double frictionNm(double rpm, double thr) const;    // its friction and pumping
+  double pull(int g, double torque) const;  // m/s2 at the wheels (real mode)
   GearboxSpec s_;
   GameGears game_;
+  double power_ = 1;      // the ini's power, more on a car too heavy for its engine (real mode)
+  double drag_ = 0.0008;  // the air drag the engine has to beat (real mode)
   double fd_ = 4, forceK_ = 1, tmax_ = 1;
   GearboxOut o_;
   int gear_ = 1, from_ = 1;
   bool shifting_ = false;
   double shiftT_ = 0, shiftDur_ = 0.3, sinceShift_ = 10;
-  double demand_ = 0, prevGas_ = 0, gasRiseT_ = 10, liftT_ = 0;
+  double demand_ = 0, prevGas_ = 0, gasOnT_ = 0, liftT_ = 0, spirit_ = 0, accel_ = 0, prevV_ = 0;
   double rpm_ = 800;
   double lock_ = 0;
   double turb_ = 0, boost_ = 0;

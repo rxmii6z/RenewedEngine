@@ -64,6 +64,7 @@ void ApplyExhaust(Value& p, const Value& ex) {
   Value& ac = Child(p, "acoustics");
   if (const Value* own = ex.find("line")) {
     Child(ac, "line") = *own;
+    if (const Value* d = ex.find("dual")) Child(ac, "dual") = *d;
     if (const Value* tips = ex.find("tips")) Child(ac, "tips") = *tips;
   } else {
     Value& line = Child(ac, "line");
@@ -264,7 +265,8 @@ void ApplyTransmission(GearboxSpec& gs, const Transmission& t, const grw::CarSpe
   switch (k) {
     case BoxKind::Converter:
       up = kConv[si], down = 0.75 * kConv[si], slip = 0.04;
-      stall = band(0.38 * sp.redlineRpm, sp.idleRpm + 1200, 3600.0);
+      // (a truck's engine turns slowly: its converter must not stall near its redline)
+      stall = band(0.38 * sp.redlineRpm, std::min(sp.idleRpm + 1200.0, 0.55 * sp.redlineRpm), 3600.0);
       break;
     case BoxKind::Driver:
       up = kDriver[si], down = 0.9 * kDriver[si];

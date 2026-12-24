@@ -81,13 +81,15 @@ One object per engine id. The fields are those of the synth (the same as the pro
 | `gearbox {shafts, fd [teeth, teeth]}` | gear whine |
 | `exhaustBanks` | which manifold each cylinder feeds |
 | `popiness` | how much the exhaust pops on lift-off (0 to 1.5) |
-| `acoustics` | the engine geometry: `bore`, `stroke` (mm), `firing` order, `exCam`, `inCam` (degrees), `manifold {layout, primary [len m, d mm], primaryLens, cross, uppipe, secondary, dump}`, `intake {runner, throttle: single or itb, tb, plenum, duct, airbox, snorkel}`, `fan {ratio, blades}` (engine-driven fan), `fireAt` (degrees in the cycle where each cylinder fires, in firing order, for uneven firing such as a V-twin; a RenewedEngine addition), `blower {ratio, lobes, gain}` (a Roots supercharger's whine: crank ratio, pulses per blower turn, level; a RenewedEngine addition) |
+| `acoustics` | the engine geometry: `bore`, `stroke` (mm), `compression` (ratio), `valves` (per cylinder, 2-5), `rodRatio` (rod length / crank radius, ~3.3), `lobeSeparation` (cam lobe centres, degrees, 98-120: smaller = more overlap), `firing` order, `exCam`, `inCam` (degrees), `manifold {layout, primary [len m, d mm], primaryLens, cross, uppipe, secondary, dump}`, `intake {runner, throttle: single or itb, tb, plenum, duct, airbox, snorkel, filter: "cone" for an open cone instead of the airbox (automatic with a tuning exhaust)}`, `fan {ratio, blades}` (engine-driven fan), `fireAt` (degrees in the cycle where each cylinder fires, in firing order, for uneven firing such as a V-twin; a RenewedEngine addition), `blower {ratio, lobes, gain}` (a Roots supercharger's whine: crank ratio, pulses per blower turn, level; a RenewedEngine addition), `gearDrive` (0-1: the whirr of a timing gear train, big diesels and race engines), `caseCompression` (two-stroke: compression ratio of the crankcase, ~1.4) |
 | `soundTone` | mix of the synth: `bright`, `rasp`, `roar`, `pulse`, `noise`, `gain`, `intake`, `idleMap`, `closedMap`, `lope` (lumpy idle of a big cam), `elecFan`, `turbo` (gain of the turbo whistle, 1 by default) and `knock` (gain of the diesel clatter, 1 by default): both RenewedEngine additions; `idleGain` (dB, RenewedEngine): brings a quiet idle up below 2 kHz (its body, not its hiss nor the turbo), fading out as the revs or the throttle rise (set per car in its `line`, so the tuning lines keep it) |
 | `afterfire` | `fuel` (`carb`, `spi`, `mpi`, `di`, `race`), `overrunFuel`, `cutDelay`, `film`, `lambdaOverrun`, `limiter` and `shiftCut` (`fuel` or `ignition`), `als` (anti-lag), `overlap` |
 | `stockExhaust` | the exhaust line of this engine's cars, unless a car says otherwise |
 
 Manifold layouts the synth knows: `4-2-1`, `4-1`, `4-1-turbo`, `3-1x2`, `3-1x2-turbo`, `rotary-turbo`, and `zoomies`
-(RenewedEngine): one open pipe per cylinder, with an empty `line` and one tip per pipe.
+(RenewedEngine): one open pipe per cylinder, with an empty `line` and one tip per pipe. `chambers` (RenewedEngine): a
+two-stroke's expansion chamber per cylinder: `primary` = header, `secondary` = belly, `dump` = stinger. With `3-1x2`,
+`cross` [length, diameter] makes the second bank's pipe that much longer: an uneven V8 keeps its rumble past the junction.
 
 ## exhausts.json
 
@@ -104,9 +106,12 @@ A **complete line** (from the turbo or the headers to the tips):
 Line elements, from front to back: `pipe`, `cat` (catalytic converter), `res` (resonator) and `muffler`. Each has a
 length in metres and a diameter in millimetres. `tips`: number of tips, their length and their diameter.
 
-A `muffler` can carry `type`, which shapes the pops (the engine's own sound does not use it yet):
-`chambered` (default: baffles and chambers, a dull boomy pop), `straight` (straight-through perforated core in wool:
-glasspack, sport or race can, the pop cracks through) or `turbo` (S-flow, the most muffled).
+A `muffler` can carry `type`, which shapes the engine's sound and the pops: `chambered` (baffles and hollow chambers, it
+booms; the default of a carburettor engine), `straight` (straight-through perforated core in wool: glasspack, sport or
+race can, the highs and the pops get through), `turbo` (S-flow, the most muffled), or none (a stock silencer).
+
+A line can carry `dual`, for an engine with two banks: each bank gets its own pipe to the tips. `true` = nothing links
+them, `h` = an H pipe between the two, `x` = they cross. Without it the banks join into one line.
 
 A **change of the stock line** (`"base": "stock"`), for parts that fit many cars:
 

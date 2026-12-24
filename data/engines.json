@@ -27,7 +27,7 @@
     "exhaustBanks": [0, 0, 1, 1],
     "popiness": 0.45,
     "acoustics": {
-      "bore": 90, "stroke": 79, "firing": [1, 3, 2, 4], "exCam": 244, "inCam": 240,
+      "bore": 90, "stroke": 79, "compression": 8.5, "valves": 4, "rodRatio": 3.3, "lobeSeparation": 112, "firing": [1, 3, 2, 4], "exCam": 244, "inCam": 240,
       "manifold": {"layout": "4-1-turbo", "primary": [0.42, 38], "primaryLens": [0.46, 0.31, 0.43, 0.34],
                    "cross": [0.5, 45], "uppipe": [0.42, 50], "dump": [0.5, 63]},
       "intake": {"runner": [0.28, 40], "throttle": "single", "tb": 62, "plenum": [0.3, 85], "duct": [1.2, 60],
@@ -60,9 +60,9 @@
     "exhaustBanks": [0, 1, 1, 0, 1, 0, 0, 1],
     "popiness": 0.25,
     "acoustics": {
-      "bore": 105, "stroke": 95, "firing": [1, 8, 4, 3, 6, 5, 7, 2], "exCam": 252, "inCam": 248,
+      "bore": 105, "stroke": 95, "compression": 8.5, "valves": 2, "rodRatio": 3.4, "lobeSeparation": 114, "firing": [1, 8, 4, 3, 6, 5, 7, 2], "exCam": 252, "inCam": 248,
       "manifold": {"layout": "3-1x2", "primary": [0.26, 42], "primaryLens": [0.22, 0.24, 0.3, 0.32, 0.34, 0.36, 0.25, 0.27],
-                   "dump": [1.1, 57]},
+                   "dump": [1.1, 57], "cross": [0.25, 57]},
       "intake": {"runner": [0.25, 45], "throttle": "single", "tb": 75, "plenum": [0.2, 100], "airbox": [0.15, 300],
                  "snorkel": [0.08, 60]}
     },
@@ -93,7 +93,7 @@
     "exhaustBanks": [0, 1, 1, 0, 1, 0, 0, 1],
     "popiness": 0.45,
     "acoustics": {
-      "bore": 107, "stroke": 97, "firing": [1, 8, 4, 3, 6, 5, 7, 2], "exCam": 284, "inCam": 280,
+      "bore": 107, "stroke": 97, "compression": 10.5, "valves": 2, "rodRatio": 3.2, "lobeSeparation": 110, "firing": [1, 8, 4, 3, 6, 5, 7, 2], "exCam": 284, "inCam": 280,
       "manifold": {"layout": "3-1x2", "primary": [0.8, 48], "primaryLens": [0.8, 0.82, 0.78, 0.81, 0.79, 0.83, 0.8, 0.78],
                    "dump": [0.35, 76]},
       "intake": {"runner": [0.22, 50], "throttle": "single", "tb": 85, "plenum": [0.18, 110], "airbox": [0.12, 330],
@@ -127,9 +127,9 @@
     "exhaustBanks": [0, 1, 1, 0, 1, 0, 0, 1],
     "popiness": 0.25,
     "acoustics": {
-      "bore": 90, "stroke": 90, "firing": [1, 8, 4, 3, 6, 5, 7, 2], "exCam": 240, "inCam": 236,
+      "bore": 90, "stroke": 90, "compression": 9.4, "valves": 2, "rodRatio": 3.35, "lobeSeparation": 114, "firing": [1, 8, 4, 3, 6, 5, 7, 2], "exCam": 240, "inCam": 236,
       "manifold": {"layout": "3-1x2", "primary": [0.3, 40], "primaryLens": [0.26, 0.28, 0.32, 0.34, 0.36, 0.38, 0.28, 0.3],
-                   "dump": [0.7, 60]},
+                   "dump": [0.7, 60], "cross": [0.28, 60]},
       "intake": {"runner": [0.4, 42], "throttle": "single", "tb": 65, "plenum": [0.35, 90], "duct": [0.9, 75],
                  "airbox": [0.3, 180], "snorkel": [0.25, 70]}
     },
@@ -167,7 +167,7 @@
     "popiness": 0.55,
     "acoustics": {
       "bore": 82,
-      "stroke": 71,
+      "stroke": 71, "compression": 7.7, "valves": 4, "rodRatio": 3.5, "lobeSeparation": 112,
       "firing": [1, 5, 3, 7, 4, 8, 2, 6],
       "exCam": 252,
       "inCam": 248,
@@ -215,7 +215,7 @@
     "popiness": 0.6,
     "acoustics": {
       "bore": 94,
-      "stroke": 84,
+      "stroke": 84, "compression": 11.5, "valves": 4, "rodRatio": 3.4, "lobeSeparation": 106,
       "firing": [1, 4, 2, 5, 3, 6],
       "exCam": 280,
       "inCam": 276,
@@ -272,7 +272,7 @@
     "popiness": 0.5,
     "acoustics": {
       "bore": 102,
-      "stroke": 98,
+      "stroke": 98, "compression": 9.1, "valves": 2, "rodRatio": 3.2, "lobeSeparation": 114,
       "firing": [1, 10, 9, 4, 3, 6, 5, 8, 7, 2],
       "exCam": 262,
       "inCam": 258,
@@ -328,7 +328,7 @@
     "popiness": 0.45,
     "acoustics": {
       "bore": 87,
-      "stroke": 80,
+      "stroke": 80, "compression": 10, "valves": 4, "rodRatio": 3.2, "lobeSeparation": 110,
       "firing": [1, 7, 5, 11, 3, 9, 6, 12, 2, 8, 4, 10],
       "exCam": 256,
       "inCam": 252,
@@ -383,7 +383,7 @@
     "popiness": 0.4,
     "acoustics": {
       "bore": 100,
-      "stroke": 76,
+      "stroke": 76, "compression": 11.3, "valves": 2, "rodRatio": 3.35, "lobeSeparation": 112,
       "firing": [1, 6, 2, 4, 3, 5],
       "exCam": 250,
       "inCam": 246,
@@ -391,7 +391,7 @@
         "layout": "3-1x2",
         "primary": [0.4, 42],
         "primaryLens": [0.36, 0.42, 0.48, 0.36, 0.42, 0.48],
-        "dump": [0.5, 55]
+        "dump": [0.5, 55], "cross": [0.22, 55]
       },
       "intake": {
         "runner": [0.35, 42],
@@ -439,7 +439,7 @@
     "popiness": 0.2,
     "acoustics": {
       "bore": 79,
-      "stroke": 81,
+      "stroke": 81, "compression": 9.4, "valves": 2, "rodRatio": 3.3, "lobeSeparation": 112,
       "firing": [1, 3, 4, 2],
       "exCam": 232,
       "inCam": 228,
@@ -495,7 +495,7 @@
     "popiness": 0.15,
     "acoustics": {
       "bore": 93,
-      "stroke": 81,
+      "stroke": 81, "compression": 8.9, "valves": 2, "rodRatio": 3.6, "lobeSeparation": 114,
       "firing": [1, 2, 3, 4, 5, 6],
       "exCam": 238,
       "inCam": 234,
@@ -503,7 +503,7 @@
         "layout": "3-1x2",
         "primary": [0.15, 40],
         "primaryLens": [0.14, 0.15, 0.17, 0.18, 0.2, 0.21],
-        "dump": [0.8, 50]
+        "dump": [0.8, 50], "cross": [0.2, 50]
       },
       "intake": {
         "runner": [0.45, 40],
@@ -543,7 +543,7 @@
     "popiness": 0.25,
     "acoustics": {
       "bore": 94,
-      "stroke": 96,
+      "stroke": 96, "compression": 8.3, "valves": 2, "rodRatio": 3.3, "lobeSeparation": 112,
       "firing": [1, 5, 3, 6, 2, 4],
       "exCam": 240,
       "inCam": 236,
@@ -598,7 +598,7 @@
     "popiness": 0.2,
     "acoustics": {
       "bore": 84,
-      "stroke": 84,
+      "stroke": 84, "compression": 10.2, "valves": 4, "rodRatio": 3.2, "lobeSeparation": 112,
       "firing": [1, 5, 3, 6, 2, 4],
       "exCam": 244,
       "inCam": 240,
@@ -651,7 +651,7 @@
     "exhaustBanks": [0, 0, 0, 0],
     "acoustics": {
       "bore": 93,
-      "stroke": 92,
+      "stroke": 92, "compression": 21, "valves": 2, "rodRatio": 3.25, "lobeSeparation": 110,
       "firing": [1, 3, 4, 2],
       "exCam": 228,
       "inCam": 224,
@@ -712,7 +712,7 @@
     "exhaustBanks": [0, 0, 0, 0, 0],
     "acoustics": {
       "bore": 81,
-      "stroke": 95,
+      "stroke": 95, "compression": 20, "valves": 2, "rodRatio": 3.1, "lobeSeparation": 110,
       "firing": [1, 2, 4, 5, 3],
       "exCam": 228,
       "inCam": 224,
@@ -755,7 +755,7 @@
     "turboSpool": [900, 600],
     "turboBoost": 1.6,
     "turboLag": 0.8,
-    "turboSpec": {"inducer": 76, "blades": [7, 7], "turbineBlades": 12, "piping": 25},
+    "turboSpec": {"inducer": 76, "blades": [7, 7], "turbineBlades": 12, "piping": 25, "gain": 2.6},
     "idleRpm": 600,
     "redlineRpm": 2100,
     "limiterRpm": 2200,
@@ -772,8 +772,9 @@
     "gearbox": {"shafts": 3, "fd": [8, 31]},
     "exhaustBanks": [0, 0, 0, 0, 0, 0],
     "acoustics": {
+      "gearDrive": 1,
       "bore": 130,
-      "stroke": 150,
+      "stroke": 150, "compression": 17, "valves": 4, "rodRatio": 3.2, "lobeSeparation": 110,
       "firing": [1, 5, 3, 6, 2, 4],
       "exCam": 232,
       "inCam": 228,
@@ -829,7 +830,7 @@
     "popiness": 0.35,
     "acoustics": {
       "bore": 84,
-      "stroke": 89,
+      "stroke": 89, "compression": 10.6, "valves": 4, "rodRatio": 3.2, "lobeSeparation": 108,
       "firing": [1, 3, 4, 2],
       "exCam": 252,
       "inCam": 248,
@@ -891,7 +892,7 @@
     "popiness": 0.45,
     "acoustics": {
       "bore": 86,
-      "stroke": 86,
+      "stroke": 86, "compression": 8.8, "valves": 4, "rodRatio": 3.4, "lobeSeparation": 112,
       "firing": [1, 3, 4, 2],
       "exCam": 240,
       "inCam": 236,
@@ -989,7 +990,7 @@
     "popiness": 0.5,
     "acoustics": {
       "bore": 86,
-      "stroke": 74,
+      "stroke": 74, "compression": 8.5, "valves": 4, "rodRatio": 3.3, "lobeSeparation": 113,
       "firing": [1, 5, 3, 6, 2, 4],
       "exCam": 248,
       "inCam": 244,
@@ -1043,7 +1044,7 @@
     "popiness": 0.45,
     "acoustics": {
       "bore": 87,
-      "stroke": 83,
+      "stroke": 83, "compression": 8, "valves": 4, "rodRatio": 3.5, "lobeSeparation": 113,
       "firing": [1, 4, 2, 5, 3, 6],
       "exCam": 246,
       "inCam": 242,
@@ -1091,7 +1092,7 @@
     "popiness": 0.4,
     "acoustics": {
       "bore": 101.6,
-      "stroke": 88.4,
+      "stroke": 88.4, "compression": 10.1, "valves": 2, "rodRatio": 3.5, "lobeSeparation": 115,
       "firing": [1, 8, 4, 3, 6, 5, 7, 2],
       "exCam": 262,
       "inCam": 258,
@@ -1148,7 +1149,7 @@
     "popiness": 0.25,
     "acoustics": {
       "bore": 101.6,
-      "stroke": 88.4,
+      "stroke": 88.4, "compression": 9.3, "valves": 2, "rodRatio": 3.3, "lobeSeparation": 114,
       "firing": [1, 8, 4, 3, 6, 5, 7, 2],
       "exCam": 240,
       "inCam": 236,
@@ -1156,7 +1157,7 @@
         "layout": "3-1x2",
         "primary": [0.25, 45],
         "primaryLens": [0.2, 0.25, 0.3, 0.225, 0.275, 0.2, 0.25, 0.3],
-        "dump": [0.5, 63]
+        "dump": [0.5, 63], "cross": [0.5, 63]
       },
       "intake": {
         "runner": [0.35, 48],
@@ -1205,7 +1206,7 @@
     "popiness": 0.75,
     "acoustics": {
       "bore": 107.9,
-      "stroke": 95.3,
+      "stroke": 95.3, "compression": 8, "valves": 2, "rodRatio": 3.3, "lobeSeparation": 114,
       "firing": [1, 8, 4, 3, 6, 5, 7, 2],
       "exCam": 296,
       "inCam": 292,
@@ -1262,8 +1263,9 @@
     "exhaustBanks": [0, 1, 1, 0, 1, 0, 0, 1],
     "popiness": 0.8,
     "acoustics": {
+      "gearDrive": 0.7,
       "bore": 104.8,
-      "stroke": 85.7,
+      "stroke": 85.7, "compression": 12, "valves": 2, "rodRatio": 3.65, "lobeSeparation": 106,
       "firing": [1, 8, 4, 3, 6, 5, 7, 2],
       "exCam": 300,
       "inCam": 296,
@@ -1319,7 +1321,7 @@
     "popiness": 0.15,
     "acoustics": {
       "bore": 89,
-      "stroke": 80,
+      "stroke": 80, "compression": 9.5, "valves": 4, "rodRatio": 3.4, "lobeSeparation": 112,
       "firing": [1, 7, 5, 11, 3, 9, 6, 12, 2, 8, 4, 10],
       "exCam": 236,
       "inCam": 232,
@@ -1375,11 +1377,11 @@
     "popiness": 0.35,
     "acoustics": {
       "bore": 85.5,
-      "stroke": 69,
+      "stroke": 69, "compression": 7.5, "valves": 2, "rodRatio": 3.9, "lobeSeparation": 108,
       "firing": [1, 4, 3, 2],
       "exCam": 238,
       "inCam": 234,
-      "manifold": {"layout": "4-1", "primary": [0.35, 32], "primaryLens": [0.3, 0.42, 0.3, 0.42], "dump": [0.3, 38]},
+      "manifold": {"layout": "4-1", "primary": [0.35, 32], "primaryLens": [0.72, 0.24, 0.76, 0.22], "dump": [0.3, 38]},
       "intake": {
         "runner": [0.35, 30],
         "throttle": "single",
@@ -1431,7 +1433,7 @@
     "exhaustBanks": [0, 1, 1, 0, 1, 0, 0, 1],
     "acoustics": {
       "bore": 103,
-      "stroke": 97,
+      "stroke": 97, "compression": 21, "valves": 2, "rodRatio": 3.3, "lobeSeparation": 112,
       "firing": [1, 8, 4, 3, 6, 5, 7, 2],
       "exCam": 228,
       "inCam": 224,
@@ -1440,7 +1442,7 @@
         "primary": [0.2, 48],
         "primaryLens": [0.14, 0.2, 0.26, 0.17, 0.23, 0.14, 0.2, 0.26],
         "uppipe": [0.4, 60],
-        "dump": [0.5, 76]
+        "dump": [0.5, 76], "cross": [0.35, 60]
       },
       "intake": {
         "runner": [0.3, 45],
@@ -1487,8 +1489,9 @@
     "gearbox": {"shafts": 3, "fd": [8, 41]},
     "exhaustBanks": [0, 0, 0],
     "acoustics": {
+      "gearDrive": 1,
       "bore": 100,
-      "stroke": 127,
+      "stroke": 127, "compression": 18.5, "valves": 2, "rodRatio": 3.3, "lobeSeparation": 110,
       "firing": [1, 2, 3],
       "exCam": 224,
       "inCam": 220,
@@ -1541,8 +1544,9 @@
     "gearbox": {"shafts": 3, "fd": [8, 41]},
     "exhaustBanks": [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1],
     "acoustics": {
+      "gearDrive": 1,
       "bore": 160,
-      "stroke": 190,
+      "stroke": 190, "compression": 15, "valves": 4, "rodRatio": 3.2, "lobeSeparation": 110,
       "firing": [1, 7, 5, 11, 3, 9, 6, 12, 2, 8, 4, 10],
       "exCam": 228,
       "inCam": 224,
@@ -1596,7 +1600,7 @@
     "popiness": 0.3,
     "acoustics": {
       "bore": 70,
-      "stroke": 60,
+      "stroke": 60, "compression": 8, "valves": 2, "rodRatio": 3.3, "lobeSeparation": 108,
       "firing": [1, 2],
       "exCam": 220,
       "inCam": 216,
@@ -1646,7 +1650,7 @@
     "popiness": 0.4,
     "acoustics": {
       "bore": 65,
-      "stroke": 45,
+      "stroke": 45, "compression": 12, "valves": 4, "rodRatio": 4, "lobeSeparation": 105,
       "firing": [1, 2, 4, 3],
       "exCam": 256,
       "inCam": 252,
@@ -1707,12 +1711,15 @@
       "firing": [1, 3, 2, 4],
       "fireAt": [0, 70, 180, 250],
       "exCam": 196,
+      "compression": 13.5,
+      "caseCompression": 1.45,
       "inCam": 190,
       "manifold": {
-        "layout": "3-1x2",
-        "primary": [0.35, 40],
-        "primaryLens": [0.36, 0.34, 0.35, 0.33],
-        "dump": [0.55, 100]
+        "layout": "chambers",
+        "primary": [0.29, 40],
+        "primaryLens": [0.295, 0.285, 0.29, 0.28],
+        "secondary": [0.23, 112],
+        "dump": [0.24, 23]
       },
       "intake": {
         "runner": [0.1, 36],
@@ -1762,9 +1769,11 @@
       "bore": 40,
       "stroke": 39.2,
       "firing": [1],
-      "exCam": 180,
+      "exCam": 172,
       "inCam": 170,
-      "manifold": {"layout": "4-1", "primary": [0.15, 22], "primaryLens": [0.15], "dump": [0.12, 26]},
+      "compression": 11,
+      "caseCompression": 1.35,
+      "manifold": {"layout": "chambers", "primary": [0.22, 22], "secondary": [0.18, 58], "dump": [0.12, 14]},
       "intake": {
         "runner": [0.08, 16],
         "throttle": "single",
@@ -1801,7 +1810,7 @@
     "popiness": 0.5,
     "acoustics": {
       "bore": 88.8,
-      "stroke": 127,
+      "stroke": 127, "compression": 8.9, "valves": 2, "rodRatio": 3, "lobeSeparation": 108,
       "firing": [1, 2],
       "fireAt": [0, 315],
       "exCam": 234,
@@ -1852,7 +1861,7 @@
     "popiness": 0.55,
     "acoustics": {
       "bore": 90,
-      "stroke": 62.8,
+      "stroke": 62.8, "compression": 12, "valves": 4, "rodRatio": 3.5, "lobeSeparation": 106,
       "firing": [1],
       "exCam": 260,
       "inCam": 256,
@@ -1902,7 +1911,7 @@
     "popiness": 1.0,
     "acoustics": {
       "bore": 115.6,
-      "stroke": 107.9,
+      "stroke": 107.9, "compression": 12, "valves": 2, "rodRatio": 3.3, "lobeSeparation": 112,
       "firing": [1, 8, 4, 3, 6, 5, 7, 2],
       "exCam": 308,
       "inCam": 304,
@@ -1959,7 +1968,7 @@
     "popiness": 0.8,
     "acoustics": {
       "bore": 101.6,
-      "stroke": 98.4,
+      "stroke": 98.4, "compression": 8, "valves": 2, "rodRatio": 3.4, "lobeSeparation": 112,
       "firing": [1, 8, 4, 3, 6, 5, 7, 2],
       "exCam": 292,
       "inCam": 288,

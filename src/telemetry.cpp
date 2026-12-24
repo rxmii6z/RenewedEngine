@@ -147,7 +147,8 @@ void TelemetryDraw(const EngineTelemetry& tel, const GameTelemetry& g, float sca
   row(a, "Speed", F("%.0f km/h", g.kmh));
   row(a, "Torque", F("%.0f Nm", g.torque));
   if (g.lockup > 0.01 && g.lockup < 0.99) row(a, "Lock-up", F("%.0f %%", g.lockup * 100));
-  if (!g.vanillaDrive) row(a, "Push", F("x%.2f the game's", g.thrustMul));
+  if (g.real) row(a, "Push", F("%+.2f g (real)", g.accel / 9.81));
+  else if (!g.vanillaDrive) row(a, "Push", F("x%.2f the game's", g.thrustMul));
 
   // ---- turbo
   if (e.turbo) {

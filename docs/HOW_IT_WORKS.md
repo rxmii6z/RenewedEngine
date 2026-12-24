@@ -84,6 +84,44 @@ which matches the web version line by line). No samples are used:
   end still burns (hot, burning gas leaves with it); its oil pump meters oil into the chambers, fuel cut or not. On
   the overrun about a third of its fuelled faces misfire, and their charge goes out into a manifold the burning faces
   keep lit: the rotary crackles on a lift.
+- **Loud waves are not small sounds.** The crest of an exhaust pulse runs in hotter, already moving gas and catches up
+  with its foot (`Pipe::readSteep`: a delay that depends on the wave's own pressure), so its front steepens along each
+  pipe. This is where a loud exhaust gets its harmonics above ~2 kHz.
+- **The tailpipe's jet.** Its noise comes from the real speed of the gas at the tips (flow, temperature, section: 40-110
+  m/s at the redline on most cars), so it rises with the revs and differs from car to car, and it breathes with the
+  pulses.
+- **Simulated cylinders** (`cylinders.cpp`; `CylinderModel=0` for the drawn pulses). At every sample each
+  cylinder has a volume (rod and crank), a pressure, a mass and a share of burnt gas. It compresses, burns (a Wiebe
+  curve; a diesel's premixed knock, then its slower burn), loses heat to its walls, and trades gas through its valves:
+  an orifice flow, choked at blowdown, solved together with the wave in the pipe behind. Manifold vacuum, boost, back
+  pressure, cam overlap, compression and valve count act through it. The burn is slower in a thin or diluted charge, and
+  later at idle, when cold, on boost and as the foot lifts.
+  - A cylinder that did not burn sends only 27 % of its breath as a wave (`kSend`): the port's gas just moves back and
+    forth. This is a fit, not a measure: without it the overrun was as loud as the pull.
+  - The idle opens the throttle until the cylinders get 23 % of a full charge: a wild cam breathes its own exhaust back.
+  - The gas torque speeds up and slows down the crank against the flywheel, mostly at idle.
+  - The pressure's rise shakes the block (two bands near 1 and 2.3 kHz, lower on a big bore; a diesel's chamber rings
+    at 1.84 c / pi B), and a cold piston slaps at the top of its stroke.
+  - Levels: `gainScale` and `idleGain` were set by ear on the drawn pulses, so the constructor plays both sources and
+    gives the cylinders the same loudness, on a pull and at idle. It is done once per model of car.
+- **Engine braking.** The simulated cylinders are 10 to 20 dB quieter off the gas than on it. Off the gas with the revs
+  up, the sound below 2 kHz is raised (14 dB at most) towards about 8 dB under the pull. The gain follows the engine's
+  own level, so revs where a pipe already resonates are not raised further. This is a mixing choice, not physics.
+- **Engines without valves** (`chambers.cpp`), with the same gas laws.
+  - *Rotary*: two rotors of three faces, 1080 degrees of shaft per face, a sine for a volume. The exhaust stays open 393
+    degrees, so two faces share it for a while and its pipe is never shut. The burn is long (half at ~32 degrees), and
+    14 % or more of it smoulders until the port opens. The apex seals leak. At idle, burns are uneven and some fail.
+  - *Two-stroke*: a crankcase with reeds, transfers and an exhaust port opened by the piston. The fresh charge pushes the
+    burnt gas out, some follows it and comes back with the pipe's wave. A cylinder still full of burnt gas does not
+    light. Off its power band (from the torque curve) it burns badly: set by hand, not a result of the pipe.
+- **Uneven cylinders.** Each cylinder has its own strength and each burn differs from the last: 10 % and 4.5 % with a
+  carburettor, 7.5 % and 3.5 % with single-point injection, 4 % and 2.2 % with one injector each. The differences put
+  half orders between the firing ones: the burble of an old engine.
+- **The inlet.** A stock car breathes through a closed airbox and its snorkel. A car with a tuning exhaust
+  (`tunedLine`) gets a cone filter with it: a short pipe open to the bay, so the intake is louder and brighter, and the
+  turbo is heard through it. The airbox keeps the turbo's highs in (`Turbo::setCone`: a two-pole low-pass at 1.8 kHz,
+  -8 dB, with a tenth leaking through, a fifth on a diesel). The relief valve vents under the bonnet, not in the box:
+  it is only a little quieter on a stock car. `acoustics.intake.filter: "cone"` gives a cone to any engine.
 - **The turbo.** `src/synth/turbo.cpp` simulates the turbo instead of drawing a whistle from a curve. The turbine is
   driven by the exhaust's flow and temperature (the spouting speed of its expansion), its back pressure set once at
   load so the boost reaches ~90 % of the target at the engine's spool rpm. The compressor's flow follows a
@@ -100,19 +138,21 @@ which matches the web version line by line). No samples are used:
   wheel runs down; above ~0.9 bar the jet is choked and its shock cells add a crackle; the valve snapping open adds
   the "p". With no valve (`none`) the charge surges back through the wheel:
   the duct (filter to charge pipes, ~1.6 m) and the charge piping set the cycle, 10-15 Hz, and the rotor's inertia
-  (1.4e-4 kg·m² at a 46 mm inducer: the nickel-alloy turbine wheel weighs far more than the compressor's) how long it
+  (0.8e-4 kg·m² at a 46 mm inducer: the nickel-alloy turbine wheel weighs far more than the compressor's) how long it
   lasts (~3 s); each reversal's noise is its energy, the wheel's speed squared, so it only fades as the revs fall; the gate's spring keeps it shut on a lift, so the turbine still turns the wheel. Each
   reversal is a "tsu": the flow collapsing at once sends a pressure step up the inlet (the "t", a 4 ms burst of
   highs as loud as the forward flow it stopped), then the air rushes back through the wheel (the "su", a hiss growing
-  with the backflow's speed squared, 2 ms rise, 10 ms release), both ringing four modes of the inlet duct that give
-  it its pitch, with a breath of the refill flow ~14 dB under it: the "stu-tu-tu", matched on three recordings
+  with the backflow's speed squared, 2 ms rise, 10 ms release), both through a broad band
+  that falls as the wheel slows (~800 Hz, then ~300 Hz) and a little colour from the inlet duct, with a breath of the refill flow ~14 dB under it: the "stu-tu-tu", matched on four recordings
   (rate, depth, pulse shape, spectrum). Twin turbos share the
   flow; the rotary's sequential second turbo is pre-spun by its exhaust valve and its outlet opens once it has caught
-  up. The sound comes from that state: the turbo's whistle at the shaft's own frequency and its second order (the
-  rotor's unbalance, louder under load), the inlet's whoosh rising with the wheel, the leak over the
+  up. The sound comes from that state: the whistle, which is the full blades passing: 2-8 kHz while
+  the wheel spools up or runs down, fading above ~8.5 kHz on full boost (a recording of an RB26 shows this line and its
+  double, and nothing at the shaft's own frequency; that one is kept faint, louder on a truck's big wheels), the inlet's whoosh rising with the wheel, the leak over the
   blade tips (a broad hump under the blade passing), the blade-pass tones riding on the flow's turbulence and softened by the
   inlet pipe, the airbox and the bonnet, faint buzz-saw orders when the tips pass the speed of sound, the stall and
-  surge noise, the inlet's thumps, the relief valve's jet, and on the exhaust side the turbine whine and the
+  surge noise, the inlet's thumps, the relief valve's jet (the whistle, the whoosh and the tip noise all
+  pant with the cylinders' pulses), and on the exhaust side the turbine whine and the
   wastegate's flow.
 - **The sound of a pop.** Each pop travels a waveguide of the car's own line, kept apart from the engine's: the
   runner and collector, the turbine (it chops the wave), the pipes, the catalytic converter (a resistance that eats
@@ -168,8 +208,13 @@ thrust gets a per-gear factor (`1 + k·(1 − (g−1)/(n−1))²`, k = 3, 4 or 5
 RenewedEngine replaces **only the player's gear choice and thrust factor**:
 
 - **The gear choice** is always automatic. The up-shift rpm goes from the car's light-throttle point to its
-  full-throttle point with the smoothed pedal (a keyboard gives 0 or 1, holding it means "hurry"). There is a
-  kickdown, an up-shift when the foot stays off, and down-shifts when braking (earlier for a sporty driver).
+  full-throttle point with the pedal (floored again, it does not short-shift during the first half second).
+  - Floored below 58 % of the redline: straight down to the lowest gear that leaves revs to climb (three gears at most, two
+    for a converter).
+  - Off the gas: the gear is held, for the engine braking, unless the car has been driven gently for a while. The
+    down-shifts come earlier the harder it was driven, on the brakes, and with a sporty driver.
+  - `VanillaDriving=1`: the game can push a truck faster than its short gears; it then skips some.
+  - A clutch only slips in 1st and reverse. In the other gears the engine turns with the wheels.
 - **Each car has its own gearbox** (`transmission` in `vehicles.json`):
   - **torque converter**: the engine meets the wheels through the converter. At a stop it sits just under idle (the
     car creeps). At full throttle it flares to the stall speed, then the wheels catch up and the slip shrinks to a
@@ -194,6 +239,17 @@ RenewedEngine replaces **only the player's gear choice and thrust factor**:
   sound, as for traffic): game thrust × (torque(rpm) × boost × real ratio) / (the game's per-gear factor), with one scale factor
   per car. That factor is set so a full-throttle run lasts as long as with the game's gearbox, which keeps the
   game's performance.
+- **`[RealisticGearbox]`** (player's car only, off by default) replaces the push instead of scaling it:
+  - the acceleration is torque × boost × ratio × final drive × efficiency / wheel radius, over the handling's mass (a
+    bike's × 0.55: the game's are twice too heavy) plus the flywheel seen through the gear. A converter multiplies the
+    torque while it slips. Nothing is pushed during a manual's clutch-in or a limiter cut;
+  - the game's air is 2-3 times as thick as the real one. The push gives back what a car's engine lacks to reach its
+    game top speed, down to a real car's drag. Its gravity is also twice the real one: the push carries half of a climb.
+    An engine too small for its car gets at least 50 W/kg (25 for the heaviest), and below ~30 km/h every car climbs;
+  - the game wants a speed step per driven wheel, and a wheel moves the car by less than it asks. That share is measured
+    while driving (no wheelspin, no steering, no shift), per model, and written to the log ("push gain");
+  - off the gas, the engine's friction and pumping act through the gear. Reverse, burnouts and the wheels in the air
+    keep the game's push. Offline, 0-100 km/h: Infernus 3.7 s, Sultan 5.3 s, Sabre 6.8 s, Taxi 7.4 s, Primo 16.5 s.
 - **Final drive**: scaled so that top gear reaches the limiter just under the game's top speed (`LimiterAtTopSpeed`).
   When the game pushes the car (traffic, or `VanillaDriving=1`) nothing holds it under the limiter, so its top speed
   comes at 96 % of the redline in top gear instead.

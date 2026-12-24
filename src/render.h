@@ -49,7 +49,7 @@ class CarRender {
  private:
   static constexpr int kSrc = 3, kTaps = 1, kN = kSrc * kTaps, kLine = 1 << 10;
   struct Geo {
-    double delay[kN] = {}, gain[kN] = {}, gl[kN], gr[kN], itd[kN] = {}, lp[kN];
+    double gain[kN] = {}, gl[kN], gr[kN], itd[kN] = {}, lp[kN];
     bool jump[kN] = {};
     double rev = 0, revT = 1, agc = 1;
   };
@@ -59,7 +59,7 @@ class CarRender {
     double tick(double x);
   };
   void computeGeo(const Pose& pose);
-  void taps(int n, int wp0, double kD);
+  void taps(int n, int wp0, bool pops);
 
   double sr_;
   Geo g_;
@@ -71,8 +71,9 @@ class CarRender {
   std::vector<float> line_[kSrc];
   int wp_ = 0;
   double thrNow_ = 0;  // the throttle now (0..1 over the first half of the pedal): the intake's level outside
-  double bodyLp_ = 0, bodyHp_ = 0, bodyA_[2] = {1, 0};  // the block's share of the combustion (band-pass)
-  double sD1_[kN] = {}, sD2_[kN] = {}, sG_[kN] = {}, sGl_[kN], sGr_[kN], sItd_[kN] = {}, sLp_[kN];
+  double bodyLp_ = 0, bodyHp_ = 0, bodyA_[2] = {1, 0}, bodyId_ = -1, bodyK_ = 0.4;  // the block's share of the combustion (band-pass)
+  int popLeft_ = 0;  // samples during which a detonation is still in the paths
+  double sG_[kN] = {}, sGl_[kN], sGr_[kN], sItd_[kN] = {}, sLp_[kN];
   double zl_[kN] = {}, zr_[kN] = {}, bl_[kN] = {}, br_[kN] = {}, bl2_[kN] = {}, br2_[kN] = {};
   double rG0_[kN] = {}, rDg_[kN] = {}, rGl0_[kN] = {}, rDgl_[kN] = {}, rGr0_[kN] = {}, rDgr_[kN] = {};
   double rLp0_[kN] = {}, rDlp_[kN] = {}, rItd0_[kN] = {}, rDitd_[kN] = {};

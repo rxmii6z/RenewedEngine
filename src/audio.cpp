@@ -14,6 +14,7 @@
 #include <atomic>
 
 #include "grw/car_spec.h"
+#include "grw/dsp.h"
 #include "grw/engine_synth.h"
 
 namespace re {
@@ -129,6 +130,7 @@ void WantLocked(int profile, bool first) {  // g_bm held
 
 DWORD WINAPI BuildThread(LPVOID) {
   SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+  grw::flushDenormals();
   for (;;) {
     int p;
     unsigned n;
@@ -352,6 +354,7 @@ using CreateFn = HRESULT(WINAPI*)(IXAudio2**, UINT32, XAUDIO2_PROCESSOR);
 
 DWORD WINAPI AudioThread(LPVOID) {
   SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
+  grw::flushDenormals();
   CoInitializeEx(nullptr, COINIT_MULTITHREADED);
   HMODULE dll = LoadLibraryW(L"xaudio2_9.dll");
   CreateFn create = dll ? reinterpret_cast<CreateFn>(GetProcAddress(dll, "XAudio2Create")) : nullptr;

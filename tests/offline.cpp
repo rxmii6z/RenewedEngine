@@ -17,6 +17,7 @@
 #include "../src/gearbox.h"
 #include "../src/render.h"
 #include "grw/car_spec.h"
+#include "grw/dsp.h"
 #include "grw/engine_synth.h"
 #include "grw/json.h"
 
@@ -83,6 +84,12 @@ int main(int argc, char** argv) {
            "  e.g. RenewedEngineTest data sultan:exh_a_s out\n");
     return 1;
   }
+  grw::flushDenormals();  // as the audio thread
+  // RE_STEEP: the exhaust waves' steepening, RE_JET: the tailpipe jet's level (1 = as set)
+  if (getenv("RE_STEEP")) grw::EngineSynth::testSteep = atof(getenv("RE_STEEP"));
+  if (getenv("RE_NOCYL")) grw::EngineSynth::drawnPuffs = true;  // RE_NOCYL: the drawn puffs, for comparison
+  if (getenv("RE_JET")) grw::EngineSynth::testJet = atof(getenv("RE_JET"));
+  if (getenv("RE_EDDY")) grw::EngineSynth::testEddy = atof(getenv("RE_EDDY"));  // the exhaust gas's turbulence (1 = as set)
   if (const char* c = getenv("RE_CAR")) {
     if (sscanf_s(c, "%d,%lf,%lf,%d", &kGears, &kVmaxKmh, &kAcc, &kK) != 4 || kGears < 2 || kGears > 6) {
       printf("RE_CAR must be gears,top speed,acceleration,k (2-6 gears)\n");
@@ -96,6 +103,7 @@ int main(int argc, char** argv) {
   const bool popRun = mode == "pops";  // idle, a set of pops (energy x place) every 0.6 s
   const bool idleRun = mode == "idle" || popRun;
   const bool liftRun = mode == "lift";
+  const bool driveRun = mode == "drive";  // as with a keyboard: full gas, lifts, brakings, full gas again in a high gear
   const bool limitRun = mode == "limit";  // handbrake + full throttle: 4 s on the rev limiter, then a lift  // full throttle through the gears, then a lift with light braking (revs falling)
   const std::string tag = city ? "city" : mode;
   const re::Catalog cat = re::LoadCatalog(argv[1], {}, {}, &LogStdout);
@@ -134,6 +142,14 @@ int main(int argc, char** argv) {
   gs.spoolStart = sp->turboSpool[0];
   gs.spoolRange = sp->turboSpool[1];
   gs.boostBar = sp->turboBoost;
+  // RE_REAL=<mass kg>,<air drag of handling.cfg>,<grip m/s2>[,<slope m/s2>]: [RealisticGearbox], the engine's own push
+  double realGrip = 8, realSlope = 0, realDrag = 2;
+  if (const char* r = getenv("RE_REAL")) {
+    gs.real = true;
+    sscanf_s(r, "%lf,%lf,%lf,%lf", &gs.mass, &realDrag, &realGrip, &realSlope);
+    gs.drag = realDrag * 0.0005;
+    gs.realDrag = (gs.wheelRadius > 0 && gs.mass < 450 ? 0.27 : 0.42) / gs.mass;
+  }
   re::GameGears game;
   game.n = kGears;
   game.k = kK;
@@ -161,7 +177,6 @@ int main(int argc, char** argv) {
   printf("synth init %.1f ms\n", double(q1.QuadPart - q0.QuadPart) * 1000 / double(qf.QuadPart));
   synth.logAfterfire = getenv("RE_AFLOG") != nullptr || popRun;  // RE_AFLOG: the pops (time, amplitude, zone) in a csv
   synth.popLegacy = getenv("RE_POPLEGACY") != nullptr;           // the old pop sound
-  synth.turboLegacy = getenv("RE_TURBOLEGACY") != nullptr;       // the old turbo sound
   if (getenv("RE_TURBOGAIN")) synth.turboTestK = atof(getenv("RE_TURBOGAIN"));  // the turbo's sound gain
   if (getenv("RE_TBMASK") && synth.turboModelTest()) {  // the turbo's sound components, one gain each
     double* k = synth.turboModelTest()->testK;
@@ -178,6 +193,10 @@ int main(int argc, char** argv) {
   double airC = 20, airRh = 0.5, airRain = 0, airWind = 0;
   if (const char* a = getenv("RE_AIR")) sscanf_s(a, "%lf,%lf,%lf,%lf", &airC, &airRh, &airRain, &airWind);
   double telNext = 0;
+  const bool cylLog = getenv("RE_CYLLOG") != nullptr;
+  grw::EngineSynth::CylProbe cylP;
+  double cylNext = 0.5;
+  if (cylLog) { synth.probe = &cylP; printf("cyl idle %+.1f dB\n", synth.idleFixDb()); }
   synth.testMute = popRun && getenv("RE_POPONLY") != nullptr;     // only the pops
   synth.testTurboOnly = getenv("RE_TURBOONLY") != nullptr;          // only the turbo
   if (getenv("RE_WARM")) synth.setWarm(atof(getenv("RE_WARM")));  // RE_WARM=0: a cold start (air temperature), 1: hot
@@ -207,12 +226,13 @@ int main(int argc, char** argv) {
   const double tickDt = 1.0 / 30;  // Renewed120: 30 Hz logic
   const double total = popRun ? 11 : idleRun ? 10 : liftRun ? 13 : limitRun ? 9 : 48;
   const int blk = 120;
+  const bool driveOnly = getenv("RE_DRIVEONLY") != nullptr;
   std::vector<float> wav;
   wav.reserve(size_t(total * sr));
   std::string csvPath = std::string(argv[3]) + "\\" + fileId + "_" + tag + ".csv";
   FILE* csv = nullptr;
   fopen_s(&csv, csvPath.c_str(), "w");
-  if (csv) fprintf(csv, "t,kmh,gas,gear,gameGear,rpm,thrustMul,throttle,load,limiter,torque,boost\n");
+  if (csv) fprintf(csv, "t,kmh,gas,gear,gameGear,rpm,thrustMul,throttle,load,limiter,torque,boost,wheelRpm\n");
   double v = 0;  // game units per 1/50 s
   int vg = 1;
   double t = 0, nextTick = 0, t100 = -1, tick0 = 0;
@@ -240,6 +260,10 @@ int main(int argc, char** argv) {
       } else if (idleRun) {  // idle, two blips in neutral (handbrake), idle
         if (tt > 4 && tt < 4.4) gas = 0.6, hb = true;
         else if (tt > 7 && tt < 7.25) gas = 1, hb = true;
+      } else if (driveRun) {
+        // away, lift 4 s, gas; lift and coast down, gas; brake to half the speed, gas; short lifts; coast to a stop
+        static const double K[][2] = {{0.5, 0}, {9, 1}, {13, 0}, {15, 1}, {23, 0}, {26, 1}, {28.5, -0.5}, {32, 1}, {32.6, 0}, {34, 1}, {34.5, 0}, {36, 1}, {38, -1}, {39.5, 1}, {48, 0}};
+        for (const auto& k : K) if (tt < k[0]) { if (k[1] >= 0) gas = k[1]; else brake = -k[1]; break; }
       } else if (limitRun) {
         hb = true;
         if (tt > 0.5 && tt < 5) gas = 1;
@@ -271,12 +295,18 @@ int main(int argc, char** argv) {
       in.brake = brake;
       in.vanillaGear = vg;
       in.handbrake = hb;
+      in.slope = realSlope;
       o = box.step(in);
       // the game's thrust: acc x gear factor x 0.4 x gas x step, tapering near the top speed of the gear
       double thrust = kAcc * Factor(vg, kGears, kK) * 0.4 * gas * ts * 0.00008;  // scale: game units, rough
       if (v > gg.maxV[vg] - 0.05) thrust *= std::max(0.0, (gg.maxV[vg] - v) / 0.05);
       if (v > kTop) thrust = 0;
       if (!getenv("RE_VANILLADRIVE")) thrust *= o.thrustMul;  // RE_VANILLADRIVE: the game's push left whole
+      if (gs.real) {
+        const double a = std::clamp(o.accel, -realGrip, realGrip) - realSlope;
+        thrust = (v * 50 >= game.vmax ? 0 : a) * tickDt / 50 - gs.drag * v * v * 50 * tickDt;
+        v += 0.00002 * ts + 0.00008 * (v / kTop) * (v / kTop) * ts;  // (taken off again below: the game's drag is above)
+      }
       v += thrust;
       if (hb) v = 0;  // the handbrake holds the car
       // rolling + air: ~11 % of the top-gear push at the top speed (the game settles 1 km/h below it, as in the log)
@@ -284,11 +314,12 @@ int main(int argc, char** argv) {
       vMaxSeen = std::max(vMaxSeen, v);
       if (o.limiter && o.gear == no) limTopT += tickDt;
       if (brake > 0) v -= 0.0035 * ts;
+      if (driveRun && gas < 0.01) v -= (gs.real ? 1.3 : 2.4) * tickDt / 50;  // the game's rolling friction off the gas
       if (v < 0) v = 0;
       if (t100 < 0 && gas > 0.5 && v * 180 < 1) tick0 = tt;
       if (t100 < 0 && v * 180 >= 100 && tt > 1) t100 = tt - tick0;
-      if (csv) fprintf(csv, "%.3f,%.1f,%.2f,%d,%d,%.0f,%.2f,%.2f,%.2f,%d,%.0f,%.2f\n", tt, v * 180, gas, o.gear, vg, o.rpm,
-                       o.thrustMul, o.throttle, o.load, int(o.limiter), o.torque, o.boost);
+      if (csv) fprintf(csv, "%.3f,%.1f,%.2f,%d,%d,%.0f,%.2f,%.2f,%.2f,%d,%.0f,%.2f,%.0f\n", tt, v * 180, gas, o.gear, vg, o.rpm,
+                       o.thrustMul, o.throttle, o.load, int(o.limiter), o.torque, o.boost, box.wheelRpm(o.gear, v * 50));
       if (o.gear != gearPrinted) {
         printf("  t=%5.2f gear %d at %5.1f km/h, %4.0f rpm\n", tt, o.gear, v * 180, o.rpm);
         gearPrinted = o.gear;
@@ -308,6 +339,7 @@ int main(int argc, char** argv) {
       P.outRev = o.outRev; P.limiter = o.limiter; P.speed = v * 50; P.turbo = o.turbo; P.ambient = 20;
       nextTick += tickDt;
     }
+    if (driveOnly) { t += double(blk) / sr; continue; }  // RE_DRIVEONLY: no sound, only the csv
     const double kP = 1 - std::exp(-double(blk) / (0.012 * sr));
     if (!cInit) { C = P; cInit = true; }
     C.rpm += (P.rpm - C.rpm) * kP; C.throttle += (P.throttle - C.throttle) * kP; C.load += (P.load - C.load) * kP;
@@ -332,8 +364,17 @@ int main(int argc, char** argv) {
       wav.push_back(x);
     }
     t += double(blk) / sr;
+    if (cylLog && t >= cylNext) {  // RE_CYLLOG: the cylinders, every 0.5 s
+      const auto& p = cylP;
+      const double m = p.n ? p.evo / p.n : 0;
+      if (p.n) printf("cyl %5.1f s %5.0f rpm thr %.2f: peak %5.1f bar, exhaust opens at %.2f +- %.2f bar, filling %.2f, burnt gas %.2f, wave %.2f..%.2f, crank %+.1f..%+.1f %% | exhaust %.3f intake %.3f mean wave %+.3f\n", t, C.rpm, C.throttle, p.pk / 1e5, m / 1e5,
+                      std::sqrt(std::max(0.0, p.evo2 / p.n - m * m)) / 1e5, p.fill, p.res, p.qMin, p.qMax, 100 * p.kMin, 100 * p.kMax, std::sqrt(p.ex2 / p.k), std::sqrt(p.in2 / p.k), p.q1 / p.k);
+      cylP = {};
+      cylNext = t + 0.5;
+    }
     if (telLog && t >= telNext) {  // RE_TELLOG: the telemetry panel's values every 0.5 s
       telNext = t + (atof(getenv("RE_TELLOG")) > 0 && atof(getenv("RE_TELLOG")) < 1 ? atof(getenv("RE_TELLOG")) : 0.5);
+      printf("jet %.0f m/s | ", synth.jetSpeed());
       const auto e = synth.telemetry();
       printf("tel %5.1f s  %5.0f rpm thr %3.0f%% load %+4.0f%% map %.2f | lim %d cut %d %.2f ret %.2f flat %d lam %.2f mis %d pops %d "
              "unb %.2f fl %d hot %.0f cat %.0f probe %.0f man %.0f housing %.0f | iat %.0f cool %.0f oil %.0f fan %.2f egt %.0f mid %.0f wall %.0f tip %.0f | "

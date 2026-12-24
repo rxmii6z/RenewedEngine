@@ -2,7 +2,7 @@
 
 **Every car in GTA San Andreas gets its own engine sound, simulated live instead of played from a loop.**
 
-An ASI plugin for **GTA San Andreas PC 1.0 US**. Nothing is pre-recorded. Cylinders fire into the exhaust manifold,
+An ASI plugin for **GTA San Andreas PC 1.0 US**. Nothing is pre-recorded. Each cylinder is simulated and fires into the exhaust manifold,
 pressure waves run down the pipes, through the catalytic converter, the resonator and the muffler, and you hear what
 comes out of the tips. The intake, the turbo, the gears, the pops and the rev limiter come out of the same model.
 A carburetted muscle car burbles and cracks on the overrun, a turbo four whistles and goes *stu-tu-tu* when you lift,
@@ -28,7 +28,8 @@ handling, horns, radio, tyres and crashes are not touched.
   - a manual, shifted by a calm or a sporty driver;
   - a truck's slow crash box, or a dual clutch.
 
-  The gears are always shifted for you, so you drive as in the game.
+  The gears are always shifted for you, so you drive as in the game. If you want the car itself to follow its engine
+  (torque, turbo lag, engine braking), turn on `[RealisticGearbox]` in the ini.
 - **A simulated turbo.** It spools up with the exhaust flow, and its whistle rises with the wheel's speed. When you
   lift, it flutters (*stu-tu-tu*) or the blow-off valve opens (*pshhh*), depending on the car.
 - **Pops, bangs and flames.** Unburnt fuel on the overrun pops in the exhaust. A carburettor pops differently from a
@@ -72,11 +73,13 @@ its default.
 |---|---|---|
 | `Volume` | `0.6` | engine volume; the game's SFX slider applies on top |
 | `MuteVanillaEngine` | `1` | mutes the game's own engine sound on the cars that have a synthesized engine |
+| `CylinderModel` | `1` | each engine is simulated cylinder by cylinder; `0` plays the simpler exhaust pulses of 0.2.0 |
 | `TunnelEcho` | `1` | in a tunnel or a covered car park, the engines echo off the walls |
 | `ExhaustFlames` | `1` | a flame out of the exhaust when it bangs at the tip or past the last muffler (open pipes, the decat tuning lines) |
 | `Telemetry` | `0` | `1` shows a panel of what the engine simulates while you drive: revs, manifold pressure, fuel and ignition cuts, lambda, misfires and pops, intake, water and oil temperatures, exhaust gas and wall temperatures, catalytic converter, turbo (shaft speed, boost, wastegate, relief valve, surge) and the gearbox. `TelemetryKey` hides or shows it (default `118` = F7), `TelemetryScale` sets its size |
 | `[Gearbox] VanillaDriving` | `1` | the cars drive exactly as in the game, and the gearbox only makes the sound; `0` lets the simulated engine push the car (its torque, its turbo, the cuts while shifting and on the limiter) |
 | `[Gearbox] LimiterAtTopSpeed` | `1` | how the gearing is fitted to each car's top speed |
+| `[RealisticGearbox] Enabled` | `0` | `1` = your car is pushed by its own engine (torque, turbo lag, gears, weight) instead of the game's acceleration; the driving changes. `Power` scales it, `EngineBraking` holds the car back off the gas |
 | `[Traffic] Enabled`, `Cars`, `Distance`, `Volume` | `1`, `4`, `50`, `1.0` | the traffic cars that get the synthesized sound: how many, within how many metres, and how loud |
 | `[Traffic] OccludeGameSounds` | `1` | a car hidden by the scenery is muffled, its horn and siren too |
 | `[Vehicles]` | | give a car another engine (`sultan=v8-muscle`), or `off` to keep the game's sound for it |
@@ -95,9 +98,9 @@ its default.
 
 The engine is simulated on its own audio thread, so it does not lower the frame rate.
 
-- **Your car:** 4 to 7 % of one CPU core.
+- **Your car:** 4 to 8 % of one CPU core.
 - **Traffic:** each traffic car costs about 5 % of a core. When the audio thread is busy, fewer traffic cars are voiced.
-- **Getting into a car:** the first time, its exhaust lines are calibrated in the background in about 70 ms.
+- **Getting into a car:** the first time, its exhaust lines are calibrated in the background in 0.1 to 0.2 s.
 
 ### Troubleshooting
 
@@ -129,11 +132,11 @@ sound volume hook (mutes the game's engine,
 - **The gearbox** (`src/gearbox.cpp`) turns the game's speed and pedal into the revs, the throttle and the load of
   that car's own transmission: converter slip and lock-up, clutch, shift times, blips, flat shifts. With
   `VanillaDriving=0` it also scales the game's thrust by the engine's torque curve.
-- **The synth** (`src/synth`) is a physical engine model. Each cylinder has its own combustion pulse. A waveguide
-  network carries the pulses through the manifold and the exhaust line. A thermal model sets the gas temperature
-  and so the speed of sound in the pipes. On top of that run the intake, a mechanical turbo model (compressor map,
-  surge, wastegate, blow-off valve), the afterfire (unburnt fuel carried cell by cell down the line) and the rev
-  limiter.
+- **The synth** (`src/synth`) is a physical engine model. Each cylinder (or rotor face) has its own volume, gas, burn and
+  valves or ports. A waveguide network carries what leaves it through the manifold and the exhaust line. A thermal
+  model sets the gas temperature and so the speed of sound in the pipes. On top of that run the intake, a mechanical
+  turbo model (compressor map, surge, wastegate, blow-off valve), the afterfire (unburnt fuel carried cell by cell down
+  the line) and the rev limiter.
 - **The render** (`src/render.cpp`) places the exhaust, the intake and the engine block on the car model, makes the
   cabin mix for the in-car view, and adds occlusion, the tunnel's reflections and a small reverb.
 
@@ -179,6 +182,7 @@ RenewedEngineTest data sultan:exh_a_s out full
 |---|---|
 | `full` (default) | free revs, launch, full throttle through the gears, lift, part throttle, kickdown, brake |
 | `city` | part-throttle driving: away, cruise, kickdown, lift, brake |
+| `drive` | as with a keyboard: full gas, lifts, brakings, full gas again in a high gear |
 | `idle` | idle with two blips in neutral |
 | `pops` | idle with a set of afterfire pops of growing energy |
 | `lift` | full throttle, then a lift with light braking down to idle (turbo flutter, blow-off) |
@@ -189,9 +193,14 @@ Environment variables:
 - `RE_CAR=gears,top speed,acceleration,k` sets the handling of another car.
 - `RE_TUNNEL=<metres to the walls>` puts the car in a tunnel.
 - `RE_VANILLADRIVE=1` uses the game's thrust.
+- `RE_REAL=<kg>,<air drag of handling.cfg>,<grip m/s2>[,<slope m/s2>]` drives with `[RealisticGearbox]`.
+- `RE_DRIVEONLY=1` writes the driving csv only, without the sound (fast).
+- `RE_EDDY=<k>` sets the exhaust gas's turbulence (1 = as set, 0 = off).
 - `RE_TBLOG=1` logs the turbo to a CSV.
 - `RE_TURBOONLY=1` renders the turbo alone.
 - `RE_TELLOG=1` prints the telemetry panel's values every 0.5 s (`RE_TELLOG=0.1`: every 0.1 s).
+- `RE_STEEP=<k>` and `RE_JET=<k>` set the exhaust waves' steepening (0.3) and the tailpipe jet's gain (1); 0 = off.
+- `RE_NOCYL=1` plays the drawn pulses instead of the simulated cylinders; `RE_CYLLOG=1` prints the cylinders' pressures.
 - `RE_AIR=<air C>,<humidity 0..1>,<rain 0..1>,<head wind m/s>` sets the weather.
 - `RE_WARM=0` starts with a cold engine and a cold line (`1`: hot, the default).
 - `RE_AFLOG=1` logs the pops to a CSV.

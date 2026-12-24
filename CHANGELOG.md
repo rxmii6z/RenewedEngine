@@ -1,5 +1,59 @@
 # Changelog
 
+## 0.3.0
+
+Every cylinder is now simulated, each type of engine has its own way of running, and the turbos, the exhausts and the
+gear changes are reworked.
+
+### Engines
+- **Simulated cylinders.** Engines no longer play a drawn exhaust pulse: each cylinder's piston, valves, gas and burn
+  are followed, and the sound is the gas that really leaves. Compression, bore and stroke, rod length, valve count, cams
+  and spark timing now shape each engine. `CylinderModel=0` in the ini plays the simpler pulses instead.
+- **A real rotary.** Three faces per rotor, three turns of the shaft per cycle, ports the apex seals uncover, a long
+  burn that is still going when the exhaust opens, and an exhaust that is never shut. The ZR-350 buzzes harder and lopes
+  a little at idle.
+- **Real two-strokes.** The crankcase pumps, the reeds open, the ports sweep the cylinder. The scooters four-stroke at
+  idle by themselves, and the NRG-500 has its expansion chambers and bogs below its power band.
+- **Each engine type has its own rhythm.** A longer pipe on one bank gives trucks and sedans their V8 rumble, and the
+  air-cooled flat-four its uneven beat. Gear trains whirr in big diesels and in the race V8.
+- **Old engines burble, modern ones run even.** Cylinders are more or less uneven depending on the fuel system.
+- **The block is heard.** The burn's pressure shakes it (hard on a diesel), pistons slap when cold, valves click exactly
+  when they close.
+- **Engine braking you can hear.** Off the gas with the revs up, the engine stays clearly present, from the moment you
+  lift and all the way down.
+
+### Turbo and intake
+- **The whistle, redone against real recordings.** It glides up as the turbo spools and down as you lift, instead of a
+  steady beep. It is also quieter.
+- **A new "stu-tu-tu".** Each beat of the flutter is now a hoarse, short "tu" that falls as the wheel slows, with a
+  breath over it.
+- **Airbox or cone filter.** A stock car breathes through a closed airbox, which muffles its turbo. Fitting a tuning
+  exhaust also fits a cone filter: the turbo and the intake come out clearly.
+
+### Exhaust
+- **Cars that no longer share one voice.** Real silencer types (perforated and wool-packed, chambered, S-flow, stock),
+  true dual exhausts with an H or X pipe, side-branch resonators, and each car's own mechanical noises and loudness.
+- **The gas is turbulent.** The eddies in the pipes make every firing a little different above 1 kHz. Before, each one
+  was the same sound repeated, which gave the synthesizer away.
+- **Brighter, livelier exhausts.** Loud pulses steepen in the pipes, which gives every car the harmonics it lacked above
+  2 kHz. The rush of gas at the tailpipe rises with the revs and depends on the engine and its tips.
+
+### Gearbox
+- **Better gear choice.** A car driven hard keeps its gear when you lift, so the engine braking is heard, and drops gears
+  on the way down. Floored again in too high a gear, it kicks straight down to the right one. The clutch only slips to
+  get the car moving: the revs no longer hang on one note in the higher gears. With `VanillaDriving=1` only the sound
+  changes, not the driving.
+- **`[RealisticGearbox]`** (off by default). Your car is pushed by its own engine: torque, turbo lag, gearing, flywheel
+  and weight, with the push cut while shifting and engine braking off the gas. This changes the driving. Top speeds
+  stay the game's, and traffic is untouched.
+
+### Performance
+- A car costs 4 to 8 % of one CPU core (4 to 7 % before). Faster code pays for most of the new models.
+
+### New ini keys
+`CylinderModel` (1), and a new section `[RealisticGearbox]`: `Enabled` (0), `Power` (1.0), `EngineBraking` (1). Add them
+to your own `RenewedEngine.ini`, or take the new one.
+
 ## 0.2.0
 
 The engines' heat, the game's weather, flames out of the pipes, and a flywheel for each engine.

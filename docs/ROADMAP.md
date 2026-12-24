@@ -30,6 +30,7 @@ sounds realistic too.
 
 ### To check in game
 
+- The simulated cylinders against `CylinderModel=0`: a pull, a lift, the muscle cars' lumpy idle, a diesel, a cold start.
 - The V8s: the burble at idle (lumpy on the muscle cars), the soft pull of the 70s cars, the police V8.
 - Two cars with the same engine (Glendale / Oceanic / Stretch, Sabre / Buccaneer) sound different.
 - The gearboxes: the 3-speed torque converter of the 70s cars (slow, the revs flare and settle), the taxi's early
@@ -304,3 +305,39 @@ sounds realistic too.
   friction and pumping over its own flywheel, held up by its fuel system (a modern ECU's dashpot, a carburettor's
   shut throttle, a race engine's nothing). Limiter to idle: Sultan 3.7 s, Infernus 3.6 s, Admiral 3.0 s, Sabre
   2.2 s, Elegy 1.9 s, Monster 1.0 s (it was about 1.3 s for all).
+- **The turbo against real recordings, and a full audit.** Against four recordings (an RB26 and three flutters), the
+  simulated whistle was the wrong line: a steady beep at the shaft's frequency (~2 kHz), where the recording has the
+  full blades passing, gliding from 3.2 to 7.7 kHz and back in 1.2 s. The whistle is now that line; the rotor is lighter
+  (0.8e-4 kg m2), and the sound pants with the cylinders. The flutter rang on four fixed bands; its body now falls with
+  the wheel. Sultan: 12.5 Hz, 11 dB deep, -0.6 dB a pulse (recorded: 11-14 Hz, 12-14 dB, -0.7 to -0.8 dB). The trucks'
+  turbo is 8 dB louder. The audit found two faults on every car: no harmonics above ~2 kHz (now steepened waves), and
+  the same tailpipe noise on all cars, flat above 2500 rpm (now from the gas speed). Cylinders are uneven by fuel
+  system. 38 engines, 4 runs each: all finite, mean level within 0.3 dB of 0.2.0, about 13 % more CPU. The blow-off
+  valve was not checked against a recording.
+- **Airbox or cone.** In game the new turbo was too loud. A stock car now has a closed airbox: on a pull the turbo drops
+  10 to 14 dB (the Sultan's from 11 to 25 dB under the whole). A tuning exhaust brings a cone filter: the turbo is only
+  4 to 5 dB down, and the engine's own intake comes up (Flash +6 dB, Savanna +11 dB).
+- **Whole code gone over, then simulated cylinders.** First the same sound for ~40 % less CPU (pipes and the 3D mix in
+  SSE2, slow curves every 8 samples, no denormals). Then the cylinders. Three faults showed on the way: the overrun rang
+  as loud as the pull (an unburnt cylinder's breath now mostly stays in the port), the muscle V8 choked on its own
+  exhaust at idle, and its lope was flat (3 dB; now 7-8 dB at ~4 Hz, against 17 dB with the drawn pulses). 38 engines, 5
+  runs each: all finite; a pull is within 0.4 dB of before on average, the overrun -2.7 dB, the idle +2 dB, and engines
+  differ from each other as much as before. Measured offline only. A two-stroke's gas flow was also counted by half.
+- **No more common voice, a new flutter, a realistic gearbox.** In game the pshhh was good, the flutter not yet, and every
+  car still sounded like the same audio engine. Measured on the 38 engines: a loudness spread of 2.5 dB, the same
+  mechanical noises, and above 800 Hz a sound that repeats itself from one cycle to the next (0.93) where a recorded
+  engine does not (0.3-0.5). Now 3.8 dB, noises of each car's own, silencer types, dual lines, and turbulence in the pipes
+  (0.4-0.9). The flutter's "tu" is a voiced, falling note, as in the recordings. `[RealisticGearbox]` pushes the player's
+  car with its own engine. Checked offline only: 38 engines x 5 runs finite, 152 cars driven flat and uphill. To check
+  in game: the "push gain" lines of the log and the 0-100 times.
+- **Gear choice reworked after the first drive.** In game: up-shifts with the foot off hid the engine braking, and in too
+  high a gear the slipping clutch droned on one note. On 152 cars in the `drive` scenario: up-shifts off the gas 1.5 -> 0.1
+  per run, short-shifts at full gas 1.3 -> 0. The vanilla driving's speeds are identical. To check in game.
+- **Every engine type simulated.** The rotary and the two-strokes still played drawn pulses. They now have their own
+  chambers. Types that ran too even got their real manifolds: share of the sound below the firing order, truck V8 5 ->
+  48 %, police V8 29 -> 41 %, family V6 2 -> 18 %. 38 engines x 5 runs finite. The expansion chambers barely move the
+  simulated filling with the revs (0.4-0.5): the power band comes from the torque curve. To check in game.
+- **Rotary levels, engine braking.** In game the ZR-350 was loud at idle and weak on the gas, and engine braking was
+  barely heard on any car. Its idle flag had given it the bridge port's intake timing (poor filling at low revs), and the
+  idle correction added 10 dB. Idle against the pull at 80 % revs, stock ZR-350: 15 -> 24 dB under. Engine braking, mean
+  of 38 engines: +6 to +8 dB outside. 38 engines x 6 runs finite. To check in game.

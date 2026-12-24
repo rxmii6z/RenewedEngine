@@ -13,6 +13,7 @@
 // the wastegate's flow.
 #pragma once
 
+#include <cmath>
 #include <cstdint>
 #include <string>
 
@@ -41,6 +42,10 @@ class Turbo {
   // engine state: rpm, manifold pressure behind the throttle (share of the charge pressure, 1 = open throttle),
   // gas temperature at the turbine (K), fuel burning (0..1)
   void setEngine(double rpm, double mapR, double egtK, double fuel) { rpm_ = rpm; mapR_ = mapR; egt_ = egtK; fuel_ = fuel; }
+  // the inlet: a closed airbox (stock), or an open cone filter
+  void setCone(bool cone) { cone_ = cone; }
+  // a cylinder fires (at this rate, Hz): the flow through both wheels pulses with the engine
+  void firePulse(double hz) { pulse_ = 1; pulseK_ = std::exp(-2.5 * std::max(10.0, hz) / sr_); }
   // physics only, no sound (calibration, a warm start)
   void settle(double seconds);
   // one sample of sound: intake side (compressor inlet, relief valve) and exhaust side (turbine, wastegate)
@@ -70,16 +75,19 @@ class Turbo {
     double ic1 = 0, ic2 = 0, a1 = 0, a2 = 0, a3 = 0, k = 1;
     void set(double fc, double q, double sr);
     double tick(double v);
+    double voiced(double v);  // the band as a hoarse note of a steady level (about 1)
   };
   struct Unit {
     double J = 3e-5, w = 0, wMax = 1, rEx = 0.033, rT = 0.03, Ac = 0.0013, Lc = 0.35;
     double mc = 0, mcPrev = 0, share = 1, gate = 0, mPk = 0.1, kTurb = 1;
     double ph = 0, zr = 1, zi = 0;  // shaft phase
+    double tw[25] = {};             // the orders' levels now, and how many are heard (see voice)
+    int nTone = 0;
     double order[25] = {};          // shaft order weights (buzz-saw: every wheel its own)
     double chuff = 0, mt = 0, mwg = 0, c0 = 0, loadT = 0;
     double buzz = 0, rushA = 0, stallA = 0, rc = 1, rs = 0, toneA = 0, whineA = 0, gateA = 0;  // sound, per control step
-    BP tip, rush, stall, surge, surgeBody, tick, duct[4];
-    double ductW[4] = {};
+    BP tip, rush, stall, surge, sing[2], singT[2], tick;
+    double f0 = 700, singA = 0, singEnv = 0, vary = 0;  // a surge's note: the inlet pipe's own, its level
     double surgeA = 0, surgeEnv = 0, jit = 0, hood1 = 0, hood2 = 0;
     double fwdPk = 0, tickA = 0, tickEnv = 0, surging = 0;  // surge: the forward flow before a reversal, its "t"
     bool armed = true;
@@ -87,7 +95,8 @@ class Turbo {
     double fm = 0, syncA = 0, tcnA = 0;  // the shaft's speed wander, the unbalance whistle, the tip clearance noise
   };
   void control(double dt, bool sound);
-  double dpComp(const Unit& u, double mc) const;
+  void voice(double dt);
+  double dpComp(const Unit& u, double mc, double un, double un14) const;
   double rnd();
 
   TurboSpec s_;
@@ -97,13 +106,17 @@ class Turbo {
   double pb_ = kP0, dpbS = 0, bovX = 0, bovV = 0, mBov = 0, aBov = 0.0005, vB = 0.008;
   double dpPk = 2e5, uMax = 520, mDesign = 0.2, kT = 30;
   double rpm_ = 900, mapR_ = 0.3, egt_ = 700, fuel_ = 0;
-  int tick_ = 0;
+  unsigned tick_ = 0;
   uint32_t rng_ = 1;
   // sound state
   BP bovA, bovA2, bovB, bovC, bovS, gateF, recLp;
-  double hoodA_ = 0.4, jitA_ = 0.02, surgeAtk_ = 0.003, surgeRel_ = 0.001, chuffA_ = 0.02;
+  double hoodA_ = 0.4, jitA_ = 0.02, surgeAtk_ = 0.003, surgeRel_ = 0.001, singAtk_ = 0.003, singRel_ = 0.001, chuffA_ = 0.02;
   double bovK_ = 0, bovBright_ = 0, bovGap_ = 0, bovShock_ = 0, bovPop_ = 0, bovPopLp_ = 0, mBovPrev_ = 0, popA_ = 0.04;
   double tickDecay_ = 0.99;
+  double toneK_ = 0.05, syncK_ = 0.005;  // the blades' and the shaft's whistles
+  bool cone_ = false;
+  double box1_ = 0, box2_ = 0, boxA_ = 0.2;  // the airbox's low-pass
+  double pulse_ = 0, pulseK_ = 0.99;  // the engine's breathing
   double chuffLp = 0, amp_ = 1, unitK_ = 1, bovUj = 0;
   bool seqOn_ = false, ccvOpen_ = false;  // sequential: second turbo asked for, its outlet valve open
   bool atmo_ = false, hasValve_ = true, extGate_ = false;

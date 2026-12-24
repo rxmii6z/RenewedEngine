@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "grw/car_spec.h"
+#include "grw/cylinders.h"
 #include "grw/turbo.h"
 
 namespace grw {
@@ -55,6 +56,8 @@ struct SynthOut {
 
 class EngineSynth {
  public:
+  static inline double testSteep = 0.3, testJet = 1, testEddy = 1;  // the exhaust waves' steepening (0.86 x ~0.35 bar a unit); tests
+  static inline bool drawnPuffs = false;  // CylinderModel=0: the drawn puffs instead of the simulated cylinders
   EngineSynth(const CarSpec& spec, double sampleRate, bool external = false, uint32_t seed = 0);
   ~EngineSynth();
   /** n samples (one block) with parameters constant over the block */
@@ -66,6 +69,7 @@ class EngineSynth {
   void flatShift(double seconds);
   /** number of pops since the start (exhaust flames) */
   int pops() const { return pops_; }
+  double jetSpeed() const { return jetU_; }  // m/s, at the tips
   /** RenewedEngine: bangs that come out of the tip as a flame (at the tip, or downstream of the last muffler and
     *  catalytic converter), since the start, and their energy (cylinder charges) */
   int flames() const { return flames_; }
@@ -114,8 +118,7 @@ class EngineSynth {
   bool testTurboOnly = false;  // tests: only the turbo
   bool testMute = false;   // tests: the engine silent, only the pops (and the gearbox)
   bool popLegacy = false;
-  bool turboLegacy = false;
-  double turboTestK = 1;     // tests: the turbo's sound gain (0 = without it)  // tests: the old turbo (a whistle drawn from the revs, a filtered relief hiss)
+  double turboTestK = 1;     // tests: the turbo's sound gain (0 = without it)
   const Turbo* turboModel() const { return turbo ? &tb_ : nullptr; }
   Turbo* turboModelTest() { return turbo ? &tb_ : nullptr; }  // tests: the old pop sound (one shaped pulse through fixed filters), for comparison
 
@@ -131,7 +134,35 @@ class EngineSynth {
   // (K), sustained flame fl and late-combustion flame ig (s left), zone (0 manifold, 1 pipe, 2 catalytic converter, 3 muffler), acoustic injection point
   // A: flow area (m², big volumes slow the gas down); tw: gas <-> wall exchange time constant (s)
   struct AfCell { double f = 0, o = 0, n = 0, T = 700, Tw = 700, fl = 0, ig = 0; int zone = 1; synth::Junction* j = nullptr; double x = 0, A = 0.003, tw = 0.045; };
-  bool afEvent(bool sparkOK, double thrT);
+  // what a cycle leaves for the exhaust: unburnt fuel, oxygen, gas temperature (K), how late it burns, gas (charges)
+  struct AfCharge { double f = 0, o = 0, T = 800, late = 0, n = 0; bool burn = false; };
+  bool afEvent(bool sparkOK, double thrT, AfCharge& ch);
+  void afRelease(const AfCharge& ch);
+  // ---- simulated cylinders (cylinders.h): four-stroke engines
+  void setCylGas();
+  void cylBurn(int k, bool fires, double fuel, double idleish, double bw, const AfCharge& left);
+  void cylStep(bool firingOK);
+  double blockSample();
+ public:
+  struct CylProbe { double evo = 0, evo2 = 0, pk = 0, qMax = 0, qMin = 0, kMax = 0, kMin = 0, res = 0, fill = 0, ex2 = 0, in2 = 0, q1 = 0; int n = 0, k = 0; };
+  /** 0..1: this model of car's own small differences (the bonnet's and the body's sound, for the render) */
+  double own(int i) const { return own_[i & 15]; }
+  double loudDb() const { return loudDb_; }
+  double idleFixDb() const { return idleFixDb_; }
+  double ovrRef() const { return ovrRef_; }
+  CylProbe* probe = nullptr;  // tests: what the cylinders do
+ private:
+  double charge01() const;
+  bool cylOn_ = false;
+  std::vector<std::array<double, 2>> pull_;  // two-stroke: torque against its best, by rpm (the pipe's power band)
+  int face_ = 0;  // rotary: the face firing now (0..5)
+  Cylinders cyls_;
+  std::vector<Cylinders::Pipe> exP_, inP_;
+  std::vector<AfCharge> charge_;
+  double exA_ = 1e-3, inA_ = 1e-3, inertia_ = 0.15, dryK_ = 1;
+  double crankE_ = 0, crankW_ = 0, crankK_ = 0;  // energy in the crank against its mean (J), the mean work, its speed's change
+  double slap_ = 0, rise1_ = 0, blockK_ = 0.02, slapK_ = 0.012, gearK_ = 0, gearTeeth_ = 40;
+  synth::SVF blockF_[2], ringF_, slapF_, gearF_;
   void afStep(double dt);
   void afBang(synth::Junction* j, double energy, double rise, double gainK, int zone, double x);
   // direct sound of a pop (what the ear hears outside the pipe): N wave, broadband noise that falls fast,
@@ -181,11 +212,9 @@ class EngineSynth {
   bool elecFan = true, efanOn = false;
   double efan = 0, efanPh = 0, vSpeed = 0;
   int nCatCells = 1;
-  bool thermLegacy = false;  // tests: old fixed temperature profile (comparison)
   synth::SVF efanF;
   double engineSample(double rpmT, double thrT, double loadT, bool firingOK);
   double turboSample(double charge, double thrT);
-  void spawnBang(double amp, bool big, bool force = false);
   double rand();
   double gauss() { return (rand() + rand() + rand()) * 0.577; }
   double mrand() { return uni_(mt_); }  // Math.random()
@@ -207,11 +236,15 @@ class EngineSynth {
   std::uniform_real_distribution<double> uni_{0.0, 1.0};
   double tbMax;
   std::vector<double> cylK;
-  double jetK = 0, norm = 1;
+  double norm = 1;
+  bool calibrated_ = false;
+  double burnCov_ = 0.03;  // spread of the burns, one to the next
+  double jetU_ = 0;    // the gas speed at the tips (m/s)
+  double jetLvl_ = 0;  // the tailpipe jet's level
   std::unique_ptr<synth::Gearbox> gbx;
 
   // state
-  double phase = 0, rpm = 900, thr = 0, load = 0, egt = 0.4;
+  double phase = 0, rpm = 900, thr = 0, load = 0;
   double thrS = 0, loadS = 0;  // rate-limited targets (throttle travel, torque filter)
   int64_t sampleCount = 0;
   struct Net;
@@ -236,19 +269,21 @@ class EngineSynth {
   double carry[2] = {0, 0};
   bool vtOn = false;
   double vt = 0, vtKick = 0;
-  double wt = 0.05, wt2 = 0, boost = 0, wg = 0, bov = 0, bovTime = 0;
+  double wt = 0.05, wt2 = 0, boost = 0, wg = 0;
   Turbo tb_;              // RenewedEngine: the simulated turbo
   double turboEx_ = 0;    // its exhaust side (turbine, wastegate) this sample
   double tbOutIn_ = 0, tbOutEx_ = 0;  // the turbo's part of the intake and exhaust outputs (this sample)
-  double tbPh = 0, tbPh2 = 0, bladePh = 0;
-  synth::SVF tbF, bovF, wgF, hissF;
+  synth::SVF hissF;
+  // slow curves, refreshed every 8 samples (engineSample)
+  int ctl_ = 0;
+  double thermDt_ = 0;  // time since the last thermal step
+  double mapT_ = 0.4, mapA_ = 1e-3, inGain_ = 0.1, ovrT_ = 0, thrASet_ = -1, tIatSet_ = 0;
   double mechPhase = 0;
   bool fireEv = false;
   int64_t flatLeft = 0;
   bool flat = false;
   synth::SVF tickF;
   double tick = 0;
-  int64_t lastCam = -1;
   bool hasFan = false;
   double fanRatio = 0, fanBlades = 0, fanPh = 0;
   synth::SVF fanF;
@@ -266,6 +301,14 @@ class EngineSynth {
   double blowerRatio = 0, blowerLobes = 0, blowerK = 1, blowPh = 0;
   synth::SVF blowF;
   double lopeK = 0;  // soundTone.lope: choppy idle of piston engines with a big cam overlap (0 = none)
+  double idleAir_ = 0, idleOn_ = 0;  // more manifold pressure (share of outside) for the idle, and how much applies
+  double idleFixDb_ = 0, ovrRef_ = 0, ovrW_ = 0, ovrLp_ = 0, ovrE_ = 0;  // the cylinders' idle against the drawn puffs' (dB)
+  double own_[16] = {};  // RenewedEngine: this model of car's own small differences (0..1, from its id)
+  double tickK_ = 1, altOrder_ = 6.5, efanHz_ = 308;  // tappets' level, the alternator's order, the fan blades' rate
+  void eddies();
+  double eddy_[8] = {}, eddyA_[8] = {}, eddyB_[8] = {}, eddyD_[8] = {}, eddyHz_ = 200;  // the turbulence of the exhaust gas
+  int eddyT_ = 0;
+  double loudDb_ = 0;  // this car's loudness against the others at full throttle (dB)
   double idleGainDb = 0, idleW_ = 0;  // soundTone.idleGain (dB) and how much of it applies now
   double idleLp_[4] = {}, idleLpA_ = 0;  // mix, exhaust, intake, block below ~2 kHz: what the idle gain lifts
   double idleMapK = 0, closedMapK = 0;  // soundTone.idleMap: manifold pressure at idle (race engines: throttles well open); soundTone.closedMap: lowest closed-throttle pressure (0.2 on the road)

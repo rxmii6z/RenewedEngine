@@ -87,7 +87,7 @@ constexpr uintptr_t ADDR_Camera = 0xB6F028;                       // TheCamera
 constexpr uintptr_t ADDR_AudioHw = 0xB5F8B8;                      // AEAudioHardware: +0x414 SFX master, +0x418 SFX fader
 // CVehicle
 constexpr int V_Model = 0x22, V_Matrix = 0x14, V_Audio = 0x138, V_Handling = 0x384, V_Flags = 0x428, V_Driver = 0x460,
-              V_Gas = 0x49C, V_Brake = 0x4A0, V_Gear = 0x4B4;
+              V_Gas = 0x49C, V_Brake = 0x4A0, V_Gear = 0x4B4, V_AirResistance = 0x98, V_Steer = 0x494, V_WheelState = 0x858;
 // CAEVehicleAudioEntity: 12 engine sounds {int index; CAESound* sound} from +0xE4
 constexpr int AE_EngineSounds = 0xE4;
 // CAESound
@@ -129,6 +129,9 @@ uint32_t ExeSignature() {
 // ---- settings ----------------------------------------------------------------------------------------------------
 double g_volume = 0.6, g_fdScale = 0;
 bool g_limiterAtTop = true;
+// [RealisticGearbox]: the player's car is pushed by its engine's torque through its own gearing, over its own weight
+bool g_realDrive = false, g_realBrake = true;
+double g_realPower = 1;
 bool g_vanillaDrive = true;  // [Gearbox] VanillaDriving: the game's push left whole, the gearbox only gives the sound
 bool g_tunnelOn = true;     // [RenewedEngine] TunnelEcho: the echo of a tunnel around the camera
 bool g_occludeGame = true;  // [Traffic] OccludeGameSounds: the game's sounds of a hidden car are made quieter too
@@ -364,6 +367,8 @@ void SetUpSourcesSafe(uint8_t* veh, Sources& S, bool log) {
   }
 }
 
+bool IsBike(uint8_t* veh) { return At<int>(veh, 0x590) == 9; }  // CVehicle::m_nVehicleType
+
 // The gearbox for this car: the profile's ratios and engine, geared and scaled against the game's gearbox of this
 // handling (top gear on the limiter just below the game's top speed, same full-throttle run time as vanilla).
 void SetUpGearbox(uint8_t* veh, int prof, re::Gearbox& box, bool log, bool gamePush) {
@@ -387,6 +392,16 @@ void SetUpGearbox(uint8_t* veh, int prof, re::Gearbox& box, bool log, bool gameP
   gs.spoolStart = sp.turboSpool[0];
   gs.spoolRange = sp.turboSpool[1];
   gs.boostBar = sp.turboBoost;
+  if (!gamePush && g_realDrive) {
+    const uint8_t* h = At<uint8_t*>(veh, V_Handling);
+    gs.real = true;
+    gs.power = g_realPower;
+    // (the game's bikes weigh about twice a real one with its rider)
+    gs.mass = std::max(60.0, At<float>(h, 4) * (IsBike(veh) ? 0.55 : 1.0));
+    gs.drag = std::clamp<double>(At<float>(veh, V_AirResistance), 1e-4, 5e-3);
+    gs.realDrag = (IsBike(veh) ? 0.27 : 0.42) / gs.mass;
+    if (sp.drivetrainEfficiency > 0.5) gs.efficiency = sp.drivetrainEfficiency;
+  }
   // the game's gearbox of this handling (cTransmission: gears[g] = {max speed, up-shift, down-shift}, 1/50 s units)
   re::GameGears game;
   game.n = std::min(nv, 6);
@@ -405,6 +420,8 @@ void SetUpGearbox(uint8_t* veh, int prof, re::Gearbox& box, bool log, bool gameP
       At<int16_t>(veh, V_Model), sp.id.c_str(), no, nv, game.k, game.vmax * 3.6, sp.finalDrive, c.fdScale, c.finalDrive,
       c.limiterKmh, c.forceK, gs.torque.empty() ? "flat (no curve)" : "curve", gs.turbo ? " + turbo" : "",
       re::BoxName(gs.kind), gs.upTime, gs.downTime);
+  if (gs.real) Log("realistic gearbox: %.0f kg, air drag %.5f, power x%.2f, first gear pulls %.1f m/s2", gs.mass, gs.drag, gs.power,
+                   box.firstGearPull());
   char line[256];
   int n = 0;
   for (int g = 1; g < no && n < 200; g++) n += snprintf(line + n, sizeof line - n, " %.0f", 0.97 * gs.redline / box.wheelRpm(g, 1.0) * 3.6);
@@ -658,6 +675,7 @@ re::GearboxIn GearIn(uint8_t* veh, double dt, float gas, uint8_t vanillaGear, fl
   in.vanillaGear = vanillaGear;
   in.cheat = cheat;
   in.handbrake = (At<uint8_t>(veh, V_Flags) & 0x20) != 0;  // CVehicle bIsHandbrakeOn
+  if (const float* m = At<float*>(veh, V_Matrix)) in.slope = 10.0 * m[6];  // forward vector's z; half the game's gravity
   return in;
 }
 
@@ -929,6 +947,55 @@ void TrafficScan() {
 using DriveFn = float(__thiscall*)(void*, float*, uint8_t*, float*, float*, float*, float*, uint8_t, uint8_t);
 DriveFn g_origDrive = nullptr;
 
+// The push of the realistic gearbox (m/s2) in the game's units: a speed (1 = 50 m/s) given to each driven wheel at every
+// step. A wheel moves the car by less than it asks (its push also twists the body), by how much depends on the car and
+// on its handling: measured while driving, from what the car really gained.
+struct PushGain {
+  double k = 0.6, seen = 0;                   // share of the push that moves the car, seconds of measuring
+  double lastV = 0, lastA = 0, lastDt = 0;    // the last step: speed, push asked (m/s2)
+  bool ok = false;                            // the last step can be measured
+};
+std::map<int, PushGain> g_gain;  // by model
+
+float RealThrust(uint8_t* veh, float thrust, const re::GearboxIn& in, const re::GearboxOut& o, uint8_t wheelsOnGround) {
+  PushGain& G = g_gain[At<int16_t>(veh, V_Model)];
+  const double ts = TimeStep();
+  const uint8_t* h = At<uint8_t*>(veh, V_Handling);
+  const bool bike = IsBike(veh);
+  if (G.ok && in.dt > 0 && in.v > 3 && in.v < 40) {
+    const double drag = At<float>(veh, V_AirResistance) * G.lastV * G.lastV;
+    const double r = ((in.v - G.lastV) / G.lastDt + drag + 2 * in.slope) / G.lastA;  // (in.slope: half the game's gravity)
+    if (r > 0.05 && r < 3) {
+      const double before = G.seen;
+      G.seen += G.lastDt;
+      G.k = std::clamp(G.k + (r - G.k) * std::min(1.0, G.lastDt / (G.seen < 1.5 ? 0.35 : 2.5)), 0.25, 1.5);
+      if (int(before / 5) != int(G.seen / 5) && G.seen < 21) Log("push gain of model %d: %.2f", At<int16_t>(veh, V_Model), G.k);
+    }
+  }
+  G.ok = false;
+  if (!o.real) return thrust;  // reverse, a burnout, in the air: the game's own
+  // the game's top speed stays (missions and races count on it)
+  if (in.v >= At<float>(h + 0x2C, 0x58) * 50.0 * (in.cheat == 1 ? 1.2 : 1.0) && o.accel > 0) return 0;
+  double a = o.accel;
+  if (a < 0 && (!g_realBrake || in.gas > 0.01)) return 0;  // (off the gas the game asks for none)
+  // the game's gravity is twice the real one: the push carries half of a climb, so that it costs what a real one does
+  if (in.gas > 0.01 && a > 0 && in.slope > 0) a += in.slope * std::min(1.0, double(in.gas));
+  const int driven = bike ? 1 : At<char>(h, 0x74) == '4' ? 4 : 2;
+  const double out = a / 2500 * ts / (driven * G.k);
+  if (in.gas > 0.5 && a > 1.0 && in.cheat == 0 && !o.shifting && in.brake < 0.01 && !in.handbrake && ts > 0) {
+    bool grip = wheelsOnGround >= (bike ? 1 : driven);
+    if (!bike) {
+      for (int i = 0; i < 4; i++) grip = grip && At<int>(veh, V_WheelState + 4 * i) == 0;  // (1 spinning, 2 sliding, 3 locked)
+      grip = grip && std::fabs(At<float>(veh, V_Steer)) < 0.12f;
+    }
+    G.ok = grip;
+    G.lastV = in.v;
+    G.lastA = a / G.k;
+    G.lastDt = in.dt;
+  }
+  return float(out);
+}
+
 float OnDrive(uint8_t* veh, float thrust, float gas, uint8_t vanillaGear, float vel, uint8_t wheelsOnGround, uint8_t cheat) {
   void* ped = PlayerPed();
   const bool playerDrives = ped && veh == FindPlayerVehicle(-1, false) && At<void*>(veh, V_Driver) == ped;
@@ -977,7 +1044,8 @@ float OnDrive(uint8_t* veh, float thrust, float gas, uint8_t vanillaGear, float 
 
   const re::GearboxIn in = GearIn(veh, dt, playerDrives ? gas : 0, vanillaGear, vel, wheelsOnGround, cheat);
   const re::GearboxOut& o = g_box.step(in);
-  if (playerDrives && !g_vanillaDrive) thrust *= float(o.thrustMul);
+  if (playerDrives && g_realDrive) thrust = RealThrust(veh, thrust, in, o, wheelsOnGround);
+  else if (playerDrives && !g_vanillaDrive) thrust *= float(o.thrustMul);
 
   // 0-100 km/h
   if (playerDrives) {
@@ -1014,6 +1082,8 @@ float OnDrive(uint8_t* veh, float thrust, float gas, uint8_t vanillaGear, float 
     g_telGame.torque = o.torque;
     g_telGame.lockup = o.lockup;
     g_telGame.thrustMul = o.thrustMul;
+    g_telGame.real = g_realDrive;
+    g_telGame.accel = o.accel;
     g_telGame.shifting = o.shifting;
     g_telGame.vanillaDrive = g_vanillaDrive;
     {
@@ -1149,11 +1219,16 @@ void Init(HMODULE self) {
   g_muteVanilla = GetPrivateProfileIntW(L"RenewedEngine", L"MuteVanillaEngine", 1, g_ini) != 0;
   g_limiterAtTop = GetPrivateProfileIntW(L"Gearbox", L"LimiterAtTopSpeed", 1, g_ini) != 0;
   g_vanillaDrive = GetPrivateProfileIntW(L"Gearbox", L"VanillaDriving", 1, g_ini) != 0;
+  g_realDrive = GetPrivateProfileIntW(L"RealisticGearbox", L"Enabled", 0, g_ini) != 0;
+  g_realBrake = GetPrivateProfileIntW(L"RealisticGearbox", L"EngineBraking", 1, g_ini) != 0;
+  g_realPower = IniNum(L"RealisticGearbox", L"Power", 1.0, 0.3, 3.0);
+  if (g_realDrive) g_vanillaDrive = false;
   g_occludeGame = GetPrivateProfileIntW(L"Traffic", L"OccludeGameSounds", 1, g_ini) != 0;
   g_tunnelOn = GetPrivateProfileIntW(L"RenewedEngine", L"TunnelEcho", 1, g_ini) != 0;
   g_fdScale = IniNum(L"Gearbox", L"FinalDriveScale", 0, 0, 5);
   Log("volume %.2f, mute vanilla %d, limiter at top speed %d, vanilla driving %d", g_volume, int(g_muteVanilla),
       int(g_limiterAtTop), int(g_vanillaDrive));
+  if (g_realDrive) Log("realistic gearbox: on (power x%.2f, engine braking %d): the car is pushed by its own engine", g_realPower, int(g_realBrake));
   g_trafficOn = GetPrivateProfileIntW(L"Traffic", L"Enabled", 1, g_ini) != 0;
   g_trafficCars = g_trafficCap = int(IniNum(L"Traffic", L"Cars", 4, 0, 10));
   g_trafficDist = IniNum(L"Traffic", L"Distance", 50, 10, 150);
@@ -1169,6 +1244,7 @@ void Init(HMODULE self) {
   const bool b = HookCall(0x6BA63D, reinterpret_cast<void*>(&BikeDriveHook), reinterpret_cast<void**>(&g_origBikeDrive), 0x6D05E0);
   const bool c = HookCall(0x4F041A, reinterpret_cast<void*>(&CalcHook), reinterpret_cast<void**>(&g_origCalc), 0x4EFA10);
   Log("hooks: drive %s, bikes %s, volume %s", d ? "on" : "FAILED", b ? "on" : "FAILED", c ? "on" : "FAILED");
+  grw::EngineSynth::drawnPuffs = GetPrivateProfileIntW(L"RenewedEngine", L"CylinderModel", 1, g_ini) == 0;
   g_flamesOn = GetPrivateProfileIntW(L"RenewedEngine", L"ExhaustFlames", 1, g_ini) != 0;
   g_telOn = GetPrivateProfileIntW(L"RenewedEngine", L"Telemetry", 0, g_ini) != 0;
   if (g_telOn) {

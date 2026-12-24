@@ -33,6 +33,7 @@
   },
   "v8-muscle-dual": {
     "name": "Stock muscle: wide pipe, small turbo-style mufflers, twin tips",
+    "dual": "h",
     "line": [{"k": "pipe", "len": 1.0, "d": 70}, {"k": "muffler", "len": 0.4, "d": 150, "type": "turbo"}, {"k": "pipe", "len": 1.2, "d": 64}],
     "tips": {"n": 2, "len": 0.2, "d": 64}
   },
@@ -44,6 +45,7 @@
   },
   "supercar-twin-turbo": {
     "name": "Stock supercar: two turbos, cat, short muffler across the back, twin tips",
+    "dual": "true",
     "line": [
       {"k": "pipe", "len": 0.6, "d": 63},
       {"k": "cat", "len": 0.3, "d": 110},
@@ -55,18 +57,21 @@
 
   "gt-quad": {
     "name": "Stock GT: short racing muffler, four centre tips",
+    "dual": "x",
     "line": [{"k": "pipe", "len": 0.8, "d": 70}, {"k": "muffler", "len": 0.35, "d": 150, "type": "straight"}],
     "tips": {"n": 4, "len": 0.1, "d": 70}
   },
 
   "v10-side": {
     "name": "Stock V10: short side pipes under the doors",
+    "dual": "true",
     "line": [{"k": "pipe", "len": 0.6, "d": 76}, {"k": "muffler", "len": 0.4, "d": 140, "type": "straight"}],
     "tips": {"n": 2, "len": 0.15, "d": 76}
   },
 
   "v12-supercar-stock": {
     "name": "Stock V12: cat, long pipe, big transverse muffler, twin tips",
+    "dual": "true",
     "line": [
       {"k": "pipe", "len": 0.3, "d": 57},
       {"k": "cat", "len": 0.3, "d": 120},
@@ -78,6 +83,7 @@
 
   "flat6-rear": {
     "name": "Stock flat-six: cat and a big box muffler right behind the engine, twin tips",
+    "dual": "x",
     "line": [
       {"k": "pipe", "len": 0.4, "d": 60},
       {"k": "cat", "len": 0.3, "d": 110},
@@ -210,12 +216,12 @@
   },
 
   "rotary-stock": {
-    "name": "Stock rotary: cat, a long centre pipe, two mufflers, twin tips",
+    "name": "Stock rotary: cat, a long centre pipe, a resonator, one muffler, twin tips",
     "line": [
       {"k": "pipe", "len": 0.4, "d": 63},
       {"k": "cat", "len": 0.35, "d": 120},
       {"k": "pipe", "len": 1.2, "d": 63},
-      {"k": "muffler", "len": 0.35, "d": 140},
+      {"k": "res", "len": 0.35, "d": 110},
       {"k": "pipe", "len": 0.9, "d": 63},
       {"k": "muffler", "len": 0.45, "d": 200}
     ],
@@ -250,6 +256,7 @@
 
   "v8-sport-dual": {
     "name": "Stock sports V8: cats, an X-pipe, two straight-through mufflers, twin tips",
+    "dual": "h",
     "line": [
       {"k": "pipe", "len": 0.5, "d": 70},
       {"k": "cat", "len": 0.3, "d": 125},
@@ -274,18 +281,21 @@
 
   "blown-zoomies": {
     "name": "Open headers: short chrome pipes straight out, no muffler",
+    "dual": "true",
     "line": [{"k": "pipe", "len": 0.25, "d": 76}],
     "tips": {"n": 2, "len": 0.2, "d": 76}
   },
 
   "race-side": {
     "name": "Oval racer: collectors into side pipes, no muffler",
+    "dual": "true",
     "line": [{"k": "pipe", "len": 0.9, "d": 89}],
     "tips": {"n": 2, "len": 0.1, "d": 89}
   },
 
   "v12-luxury-twin": {
     "name": "Stock luxury V12: two cats per bank, two resonators, big rear mufflers, twin tips",
+    "dual": "h",
     "line": [
       {"k": "pipe", "len": 0.5, "d": 60},
       {"k": "cat", "len": 0.35, "d": 120},
@@ -386,18 +396,16 @@
   "gp-chambers": {
     "name": "Grand Prix two-stroke: four expansion chambers, small carbon silencers",
     "line": [
-      {"k": "res", "len": 0.45, "d": 110},
-      {"k": "pipe", "len": 0.22, "d": 24},
-      {"k": "muffler", "len": 0.22, "d": 70, "type": "straight"}
+      {"k": "pipe", "len": 0.05, "d": 46},
+      {"k": "muffler", "len": 0.22, "d": 120, "type": "straight"}
     ],
-    "tips": {"n": 4, "len": 0.03, "d": 30}
+    "tips": {"n": 4, "len": 0.03, "d": 28}
   },
 
   "scooter-can": {
     "name": "Scooter: a small chamber under the engine and a can by the back wheel",
     "line": [
-      {"k": "res", "len": 0.2, "d": 60},
-      {"k": "pipe", "len": 0.1, "d": 20},
+      {"k": "pipe", "len": 0.06, "d": 16},
       {"k": "muffler", "len": 0.22, "d": 90}
     ],
     "tips": {"n": 1, "len": 0.04, "d": 18}
@@ -405,6 +413,7 @@
 
   "shotgun-duals": {
     "name": "Cruiser: two staggered shotgun pipes with slim baffles",
+    "dual": "true",
     "line": [{"k": "pipe", "len": 0.5, "d": 45}, {"k": "muffler", "len": 0.45, "d": 85, "type": "straight"}],
     "tips": {"n": 2, "len": 0.05, "d": 45}
   },

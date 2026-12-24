@@ -7,6 +7,7 @@ namespace re {
 
 namespace {
 constexpr double kPi = 3.14159265358979323846;
+constexpr double kRolling = 0.13;  // m/s2: the tyres' rolling drag, which the game does not have
 double clampd(double v, double a, double b) { return v < a ? a : v > b ? b : v; }
 double smooth(double x) {
   x = clampd(x, 0, 1);
@@ -21,6 +22,8 @@ void Gearbox::setSpec(const GearboxSpec& s) {
   for (const auto& p : s_.torque) tmax_ = std::max(tmax_, p[1]);
   if (tmax_ <= 0) tmax_ = 1;
   fd_ = s_.finalDrive;
+  drag_ = s_.drag;
+  power_ = s_.power;
   forceK_ = 1;
   reset();
 }
@@ -67,6 +70,23 @@ Calibration Gearbox::calibrate(const GameGears& game, bool limiterAtTop, double 
   double scale = 1;
   if (fdOverride > 0) {
     scale = fdOverride;
+  } else if (s_.real) {
+    // real push: the speed where the engine's power meets the air, or the game's top speed if that comes first. Top gear
+    // reaches the limiter there (a weak engine: a little past its best revs). LimiterAtTopSpeed=0: the car's own gearing
+    double kw = 0;
+    for (double r = s_.idle; r <= s_.redline; r += 50) kw = std::max(kw, torqueAt(r) * r * 2 * kPi / 60);
+    // one engine serves several cars, and some of the game's are very heavy (a 63 kW saloon of 1.6 t, a 5.5 t van): at least
+    // a loaded family car's power for its weight, a truck's for the heaviest
+    const double least = 50 - 25 * clampd((s_.mass - 3000) / 4000, 0, 1);  // W/kg
+    power_ = s_.power * std::max(1.0, least * s_.mass / std::max(1.0, kw));
+    const double P = kw * power_ * s_.efficiency / s_.mass;
+    // the game's air is two to three times as thick as the real one: an honest engine would never reach the car's top
+    // speed. The push gives back what is missing for it, down to a real car's drag
+    if (game.vmax > 1) drag_ = std::clamp((P / game.vmax - kRolling) / (game.vmax * game.vmax), std::min(s_.drag, s_.realDrag), s_.drag);
+    double vt = 1;
+    while (vt < 150 && P / vt > drag_ * vt * vt + kRolling) vt += 0.1;
+    const double top = game.vmax > 1 ? std::min(0.98 * game.vmax, 1.03 * vt) : vt;
+    if (limiterAtTop) scale = (s_.limiter / (1 + s_.slip)) / rpmAt(no, top, fd0);
   } else if (limiterAtTop && gamePush && game.vmax > 1) {
     // the game's push takes the car to its top speed: top gear there just under the redline, off the limiter
     scale = (0.96 * s_.redline / (1 + s_.slip)) / rpmAt(no, game.vmax, fd0);
@@ -124,7 +144,7 @@ void Gearbox::reset() {
   shiftT_ = 0;
   sinceShift_ = 10;
   demand_ = prevGas_ = 0;
-  gasRiseT_ = 10;
+  gasOnT_ = spirit_ = accel_ = prevV_ = 0;
   liftT_ = 0;
   rpm_ = s_.idle;
   turb_ = boost_ = 0;
@@ -155,26 +175,40 @@ double Gearbox::wheelRpm(int g, double v) const {
 // rpm/s the free engine loses: friction (a modern engine's: 0.6 bar plus a rise with speed) and, throttle shut, the
 // pumping against the manifold's vacuum, over the flywheel; near idle the idle control catches it (a soft landing)
 double Gearbox::freeFall(double rpm, double thr) const {
+  const double alpha = frictionNm(rpm, thr) / std::max(0.005, s_.inertia) * 60 / (2 * kPi) * s_.hang;  // rpm/s
+  const double land = clampd((rpm - s_.idle) / 700, 0.08, 1);
+  return alpha * land;
+}
+
+double Gearbox::frictionNm(double rpm, double thr) const {
   const double n = rpm / 1000;
   const double fmep = s_.diesel ? 0.9 + 0.15 * n + 0.04 * n * n : 0.6 + 0.12 * n + 0.03 * n * n;  // bar
   const double pump = (s_.diesel ? 0.15 : 0.85) * (1 - std::min(1.0, thr * 3));          // bar
   const double small = 1 + 0.04 / std::max(0.03, s_.displacement / std::max(1, s_.cylinders));
-  const double torque = (fmep * small + pump) * 1e5 * s_.displacement * 1e-3 / ((s_.twoStroke ? 2 : 4) * kPi);  // Nm
-  const double alpha = torque / std::max(0.005, s_.inertia) * 60 / (2 * kPi) * s_.hang;  // rpm/s
-  const double land = clampd((rpm - s_.idle) / 700, 0.08, 1);
-  return alpha * land;
+  return (fmep * small + pump) * 1e5 * s_.displacement * 1e-3 / ((s_.twoStroke ? 2 : 4) * kPi);
+}
+
+// What this torque gives at the wheels in gear g. In the low gears a good part of it only spins up the flywheel
+double Gearbox::pull(int g, double torque) const {
+  const double G = ratio(g) * fd_ / s_.wheelRadius;  // rad/s of the engine per m/s
+  return torque * G * s_.efficiency / (1.04 * s_.mass + s_.inertia * G * G);
 }
 
 double Gearbox::coupled(int g, double v, double gas) const {
   const double rw = wheelRpm(g, v);
   if (s_.kind == BoxKind::Converter) {
-    const double st = s_.idle * 0.97 + (s_.stall - s_.idle * 0.97) * std::pow(gas, 0.8);
+    // in the higher gears it slips far less: a box that kicks down does not sit there flaring
+    const double st = (s_.idle * 0.97 + (s_.stall - s_.idle * 0.97) * std::pow(gas, 0.8)) * (g > 1 ? 0.8 : 1);
     const double rs = rw * (1 + s_.slip * gas);
-    const double conv = std::cbrt(rs * rs * rs + st * st * st);
+    const double conv = g > 1 ? std::pow(std::pow(rs, 5) + std::pow(st, 5), 0.2) : std::cbrt(rs * rs * rs + st * st * st);
     return conv + (rw - conv) * lock_;
   }
-  const double st = s_.idle + (s_.stall - s_.idle) * std::pow(gas, 0.8);
-  return std::max(rw, rw < st ? st : s_.idle);
+  // a clutch only slips to get the car moving: in 1st (or reverse), and the revs keep climbing while it bites. In the
+  // other gears the engine turns with the wheels (held at the launch revs, it droned on one note until they caught up)
+  if (g > 1) return std::max(rw, s_.idle);
+  const double st = s_.idle + (0.85 * s_.stall - s_.idle) * std::pow(gas, 0.8);
+  if (gas < 0.02) return std::max(rw, s_.idle);
+  return std::max(s_.idle, std::pow(std::pow(rw, 4) + std::pow(st, 4), 0.25));
 }
 
 void Gearbox::startShift(int to, double dur) {
@@ -204,7 +238,9 @@ void Gearbox::chooseGear(const GearboxIn& in, double gasF) {
   }
   if (!in.onGround) return;
   const double rw = wheelRpm(gear_, v);
-  const double gap = s_.kind == BoxKind::DualClutch ? 0.3 : 0.6;  // shortest time between two shifts
+  const bool braking = in.brake > 0.3, hard = gasF > 0.8;
+  // shortest time between two shifts
+  const double gap = braking ? s_.downTime + 0.12 : s_.kind == BoxKind::DualClutch ? 0.3 : hard ? 0.5 : 0.6;
   if (sinceShift_ < gap) return;
   // up-shift: early at light throttle (a calm driver, a converter automatic short-shifts), late at full throttle
   const double upLight = std::max(s_.idle + (conv ? 800 : 700), s_.upLight * s_.redline);
@@ -212,31 +248,48 @@ void Gearbox::chooseGear(const GearboxIn& in, double gasF) {
   // a converter's slip puts the engine above the wheels: with a high shift point the engine met the limiter first and
   // sat on it (the monster trucks in first gear), so the engine's own revs also call the shift
   const bool atLimit = gasF > 0.5 && coupled(gear_, v, gasF) > s_.limiter - 150;
-  const double upRpm = upLight + (upFull - upLight) * std::pow(demand_, 1.3);
-  // down-shift: coasting, at a low rpm; braking, earlier (a sporty driver blips down through the gears)
-  const double brakeDown = s_.blip ? 0.3 * s_.redline : 0.18 * s_.redline;
-  const double downLight = s_.idle + (in.brake > 0.3 ? std::max(400.0, brakeDown) : 300);
-  const double downFull = 0.45 * s_.redline;
-  const double downRpm = downLight + (downFull - downLight) * demand_ * demand_;
-  // no up-shift without gas (no hunting), so the lower gear may go up to 60 % of the redline
-  const double lowerMax = gasF < 0.05 ? 0.6 * s_.redline : upRpm - 300;
-  if (gear_ < n && ((rw > upRpm && (gasF > 0.05 || rw > s_.redline)) || atLimit)) {
-    startShift(gear_ + 1, s_.upTime);
+  // (the pedal itself too: floored again, the car must not short-shift while the smoothed one catches up)
+  double upRpm = upLight + (upFull - upLight) * std::pow(std::max(demand_, gasF), 1.3);
+  if (gasOnT_ < 0.5) upRpm = std::max(upRpm, 0.9 * s_.redline);
+  // real push: no higher gear while it could not hold the speed (a climb, the air), with what the shift itself loses: it
+  // would come straight back down
+  bool stay = false;
+  if (s_.real && gear_ >= 1 && gear_ < n && gasF > 0.05) {
+    const double loss = drag_ * v * v + kRolling + in.slope;
+    const double r2 = coupled(gear_ + 1, std::max(0.5, v - 0.7 * s_.upTime * loss), gasF);
+    const double next = pull(gear_ + 1, torqueAt(r2) * power_ * std::max(gasF, 0.6));
+    stay = next < 1.05 * loss || (in.slope > 0.5 && !o_.lastShiftUp && sinceShift_ < 3);
+  }
+  // down-shift. Off the gas the lower gears keep the engine braking: as early as the car is driven hard, earlier still on
+  // the brakes and for a sporty driver, late in an old automatic. 1st only comes near a stop
+  double downRpm;
+  if (gasF < 0.05) {
+    const double k = braking ? (conv ? 0.3 : s_.blip ? 0.45 : 0.38) : (conv ? 0.22 : s_.blip ? 0.34 : 0.28);
+    downRpm = std::max(s_.idle + 300, (0.18 + (k - 0.18) * smooth(spirit_ / 0.7)) * s_.redline);
+    if (gear_ == 2) downRpm = std::min(downRpm, s_.idle + 300);
+  } else {
+    downRpm = s_.idle + 300 + (0.45 * s_.redline - s_.idle - 300) * demand_ * demand_;
+  }
+  const double lowerMax = gasF < 0.05 ? (braking ? 0.78 : 0.68) * s_.redline : upRpm - 300;
+  // floored: the lowest gear that leaves some revs to climb, in one shift
+  int kick = gear_;
+  if (hard && rw < 0.58 * s_.redline) {
+    const int most = conv ? 2 : 3;
+    while (kick > 1 && kick > gear_ - most && wheelRpm(kick - 1, v) < (kick == 2 ? 0.65 : 0.78) * s_.redline) --kick;
+  }
+  if (gear_ < n && !stay && ((rw > upRpm && gasF > 0.05) || rw > 1.01 * s_.redline || atLimit)) {
+    // a truck pushed hard outruns its short gears: skip those that would already be at their shift point once in
+    const double soon = v + std::max(0.0, accel_) * s_.upTime;
+    int to = gear_ + 1;
+    while (!s_.real && to < n && to < gear_ + 4 && wheelRpm(to, soon) > 0.92 * upRpm && wheelRpm(to + 1, v) > 0.58 * s_.redline) ++to;
+    startShift(to, s_.upTime);
+  } else if (kick < gear_) {
+    startShift(kick, s_.downTime);
   } else if (gear_ > 1 && rw < downRpm && wheelRpm(gear_ - 1, v) < lowerMax) {
     startShift(gear_ - 1, s_.downTime);
-  } else if (gasF > 0.9 && gasRiseT_ < 0.3) {
-    // kickdown: an automatic drops up to two gears, landing below 75 % of the redline; a driver one gear, if the
-    // revs are low
-    int k = gear_;
-    if (driver) {
-      if (rw < 0.5 * s_.redline && gear_ > 1 && wheelRpm(gear_ - 1, v) < 0.8 * s_.redline) k = gear_ - 1;
-    } else {
-      while (k > 1 && k > gear_ - 2 && wheelRpm(k - 1, v) < 0.75 * s_.redline) --k;
-    }
-    if (k < gear_) startShift(k, s_.downTime);
-  } else if (gear_ < n && gasF < 0.05 && in.brake < 0.05 && liftT_ > (driver ? 1.0 : 1.5) && sinceShift_ > 1.0 &&
-             rw > upLight + 400 && wheelRpm(gear_ + 1, v) > downLight + 400) {
-    startShift(gear_ + 1, s_.upTime);  // lift-foot up-shift: off the gas for a while, cruise in a higher gear
+  } else if (gear_ < n && gasF < 0.05 && in.brake < 0.05 && spirit_ < 0.45 && liftT_ > (driver ? 2.0 : 1.5) && sinceShift_ > 1.0 &&
+             rw > upLight + 400 && wheelRpm(gear_ + 1, v) > s_.idle + 700) {
+    startShift(gear_ + 1, s_.upTime);  // driven gently, off the gas for a while: cruise in a higher gear
   }
 }
 
@@ -249,9 +302,12 @@ const GearboxOut& Gearbox::step(const GearboxIn& in) {
 
   // driver demand: the pedal smoothed (a keyboard gives 0 or 1; holding it means "hurry")
   demand_ += (gasF - demand_) * (1 - std::exp(-dt / (gasF > demand_ ? 0.35 : 0.6)));
-  if (gasF > 0.9 && prevGas_ <= 0.9) gasRiseT_ = 0;
-  else gasRiseT_ += dt;
   prevGas_ = gasF;
+  if (dt > 0) accel_ += ((v - prevV_) / dt - accel_) * (1 - std::exp(-dt / 0.2));
+  prevV_ = v;
+  gasOnT_ = gasF > 0.05 ? gasOnT_ + dt : 0;
+  // how hard the car is driven lately: decides whether a lift keeps the gear for the engine braking
+  spirit_ += (gasF - spirit_) * (1 - std::exp(-dt / (gasF > spirit_ ? 1.0 : gasF > 0.05 ? 3.0 : 15.0)));
   liftT_ = gasF < 0.05 ? liftT_ + dt : 0;
   sinceShift_ += dt;
 
@@ -310,7 +366,7 @@ const GearboxOut& Gearbox::step(const GearboxIn& in) {
     } else if (a < 0.7) {
       thr = 0;
       push = 0;
-      if (!up && s_.blip) {
+      if (!up && (s_.blip || gasAbs > 0.5)) {
         tgt = wheelRpm(gear_, v) * 1.03;
         thr = 0.45 + 0.3 * gasAbs;
         upRate = 12000;
@@ -383,6 +439,33 @@ const GearboxOut& Gearbox::step(const GearboxIn& in) {
     double mul = std::min(25.0, ours / std::max(vanilla, 0.04)) * push;
     if (limCut_) mul = 0;
     o_.thrustMul = mul;
+  }
+
+  // ---- real mode: the push itself, from the torque, the gearing and the weight
+  o_.real = false;
+  o_.accel = 0;
+  if (s_.real && gear_ >= 1 && in.gas >= 0 && in.onGround && !revFree) {
+    o_.real = true;
+    const double rw = wheelRpm(gear_, v);
+    if (in.gas > 0.01) {
+      // the converter multiplies the torque while it slips a lot (a launch)
+      // (a single gear is a scooter's or a kart's belt drive: it gears itself down at low speed)
+      const double tm = s_.ratios.size() == 1 ? clampd(0.6 * s_.limiter / std::max(1.0, rw), 1, 3)
+                        : s_.kind == BoxKind::Converter ? 1 + 0.9 * (1 - lock_) * clampd(1 - rw / std::max(1.0, rpm_) / 0.85, 0, 1) : 1;
+      const double shot = in.cheat == 2 ? 1.6 : in.cheat == 1 ? 1.2 : 1;  // (2: the nitro)
+      const double T = limCut_ ? 0 : torqueFull * gasF * push * power_ * tm * shot;
+      double a = pull(gear_, T) - (v > 1 ? kRolling : 0.0) + (s_.drag - drag_) * v * v;
+      // the game is full of climbs no loaded truck could take: up to about 30 km/h every car gets up them
+      const double crawl = clampd((11 - v) / 7, 0, 1) * gasF;
+      if (crawl > 0) a = std::max(a, crawl * ((shifting_ ? 0.0 : 0.8) + std::max(0.0, in.slope)));
+      o_.accel = a;
+    } else if (in.brake < 0.01 && v > 2) {
+      // off the gas: the engine's friction and pumping hold the car back through the gear (little through a converter)
+      const bool open = shifting_ && shiftKind_ == 2 && a >= 0.2 && a < 0.7;
+      const double hold = open || rw < s_.idle ? 0 : s_.kind == BoxKind::Converter ? 0.4 + 0.6 * lock_ : 1;
+      const double G = ratio(gear_) * fd_ / s_.wheelRadius;
+      o_.accel = -(kRolling + hold * frictionNm(rpm_, 0) * G / s_.efficiency / s_.mass) * clampd((v - 2) / 2, 0, 1);
+    }
   }
 
   // ---- what the synth hears: load = torque / max torque (as in the demo)
