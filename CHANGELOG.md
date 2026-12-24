@@ -47,6 +47,10 @@ gear changes are reworked.
   and weight, with the push cut while shifting and engine braking off the gas. This changes the driving. Top speeds
   stay the game's, and traffic is untouched.
 
+### Still there since 0.1.0
+- **Tunnels echo.** In a tunnel or a covered car park, the engines, the pops and the turbos bounce off the walls.
+  `TunnelEcho=0` turns it off. A car hidden by the scenery sounds muffled.
+
 ### Performance
 - A car costs 4 to 8 % of one CPU core (4 to 7 % before). Faster code pays for most of the new models.
 
