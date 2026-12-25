@@ -30,8 +30,7 @@ sounds realistic too.
 
 ### To check in game
 
-- The bench's pipes against `CylinderModel=2` (0.3.0's sound): a pull, a lift, the muscle cars' lumpy idle, a
-  cold start.
+- The bench's pipes: a pull, a lift, the muscle cars' lumpy idle, a cold start.
 - The V8s: the burble at idle (lumpy on the muscle cars), the soft pull of the 70s cars, the police V8.
 - Two cars with the same engine (Glendale / Oceanic / Stretch, Sabre / Buccaneer) sound different.
 - The gearboxes: the 3-speed torque converter of the 70s cars (slow, the revs flare and settle), the taxi's early
@@ -349,8 +348,7 @@ sounds realistic too.
 - **Stock cars that sounded tuned.** In game. At full gas a stock Sunrise had 85 % of its A-weighted sound between 0.8 and
   5 kHz, 66 % with a Transfender exhaust: the factory mufflers' losses began at 3.6 kHz, the sport ones' at 1.7. Now 1.05
   kHz (`oem`), 1.5 (`turbo`), 2.2 (`chambered`): 52 % on that car. Stock muscle cars and V12s are 2 to 3 dB quieter
-  (`stockGain`), stock fuelling is clean (`afterfire.factory`). `popiness` is read but nothing uses it since the simulated
-  afterfire. To check in game.
+  (`stockGain`), stock fuelling is clean (`afterfire.factory`). To check in game.
 - **Engine braking on a tuning exhaust.** In game. Its level was set against the stock line's pull: 11 to 15 dB under the
   tuned one. It is now set against the tuned line's own pull, measured from 900 Hz up and after the output's squeeze: 2 to
   9 dB under. All 126 car and part pairs finite. To check in game.

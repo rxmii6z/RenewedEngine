@@ -41,7 +41,6 @@ struct GearboxSpec {
   bool twoStroke = false;      // a power stroke every turn: its losses count twice per litre
   int cylinders = 4;           // small cylinders rub more per litre
   double hang = 1;             // the fuel system's share of the fall: an ECU's dashpot holds the revs up (< 1)
-  double revDrop = 0;          // rpm/s at 4000 rpm (reported: freeFall's scale)
   std::vector<std::array<double, 2>> torque;  // rpm, Nm (full load, full boost)
   bool turbo = false;
   double spoolStart = 2500, spoolRange = 2000, boostBar = 0.7;
@@ -85,7 +84,6 @@ struct GearboxOut {
   double rpm = 800;       // engine speed
   double throttle = 0;    // 0..1 for the synth
   double load = 0;        // -1..1 for the synth (negative = engine braking)
-  double turbo = -1;      // turbine speed for the synth (0..1), -1 = no turbo
   double boost = 0;       // 0..1
   double torque = 0;      // Nm at the flywheel now
   bool limiter = false;
@@ -107,13 +105,10 @@ class Gearbox {
  public:
   void setSpec(const GearboxSpec& s);
   const GearboxSpec& spec() const { return s_; }
-  /** rpm/s the engine loses on its own at this rpm, throttle shut */
-  double freeFallAt(double rpm) const { return freeFall(rpm, 0); }
-  /** gearing and push scale for the game's gearbox; fdOverride > 0 forces the final drive scale;
-      limiterAtTop: top gear reaches the limiter just below the game's top speed (else: same full-throttle shift
-      speeds as the game); gamePush: the game pushes the car (traffic, or VanillaDriving), so nothing holds it under the
+  /** gearing and push scale for the game's gearbox: top gear reaches the limiter just below the game's top speed.
+      fdOverride > 0 forces the final drive scale; gamePush: the game pushes the car, so nothing holds it under the
       limiter: its top speed comes just below the redline instead */
-  Calibration calibrate(const GameGears& game, bool limiterAtTop, double fdOverride, bool gamePush = false);
+  Calibration calibrate(const GameGears& game, double fdOverride, bool gamePush = false);
   void reset();
   const GearboxOut& step(const GearboxIn& in);
   const GearboxOut& out() const { return o_; }

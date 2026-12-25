@@ -8,7 +8,6 @@
     "turbo": true,
     "turboSpool": [2500, 1400],
     "turboBoost": 1.0,
-    "turboLag": 0.5,
     "turboSpec": {"inducer": 47, "blades": [6, 6], "valve": "none", "piping": 12},
     "idleRpm": 850,
     "redlineRpm": 7500,
@@ -19,13 +18,10 @@
     "engineInertia": 0.14,
     "gears": [-3.4, 0, 3.15, 2.05, 1.48, 1.12, 0.86],
     "finalDrive": 4.11,
-    "shiftTime": 0.24,
     "launchRpm": 4200,
     "wheelRadius": 0.31,
-    "drive": "awd",
     "gearbox": {"shafts": 2, "fd": [9, 37]},
     "exhaustBanks": [0, 0, 1, 1],
-    "popiness": 0.45,
     "acoustics": {
       "bore": 90, "stroke": 79, "compression": 8.5, "valves": 4, "rodRatio": 3.3, "lobeSeparation": 112, "firing": [1, 3, 2, 4], "exCam": 244, "inCam": 240,
       "manifold": {"layout": "4-1-turbo", "primary": [0.42, 38], "primaryLens": [0.46, 0.31, 0.43, 0.34],
@@ -33,7 +29,7 @@
       "intake": {"runner": [0.28, 40], "throttle": "single", "tb": 62, "plenum": [0.3, 85], "duct": [1.2, 60],
                  "airbox": [0.32, 160], "snorkel": [0.3, 70]}
     },
-    "soundTone": {"bright": 1.05, "rasp": 0.24, "roar": 0.38, "pulse": 0.0008, "noise": 0.3, "gain": 1.05},
+    "soundTone": {"bright": 1.05, "roar": 0.38, "pulse": 0.0008, "noise": 0.3, "gain": 1.05},
     "afterfire": {"fuel": "mpi", "overrunFuel": 0, "cutDelay": 0.3, "limiter": "fuel", "shiftCut": "fuel"},
     "transmission": {"type": "dual", "style": "sporty"},
     "stockExhaust": "sultan-stock"
@@ -52,13 +48,10 @@
     "engineInertia": 0.3,
     "gears": [-2.2, 0, 2.48, 1.48, 1.0, 0.75],
     "finalDrive": 2.93,
-    "shiftTime": 0.35,
     "launchRpm": 2200,
     "wheelRadius": 0.34,
-    "drive": "rwd",
     "gearbox": {"shafts": 2, "fd": [14, 41]},
     "exhaustBanks": [0, 1, 1, 0, 1, 0, 0, 1],
-    "popiness": 0.25,
     "acoustics": {
       "bore": 105, "stroke": 95, "compression": 8.5, "valves": 2, "rodRatio": 3.4, "lobeSeparation": 114, "firing": [1, 8, 4, 3, 6, 5, 7, 2], "exCam": 252, "inCam": 248,
       "manifold": {"layout": "3-1x2", "primary": [0.26, 42], "primaryLens": [0.22, 0.24, 0.3, 0.32, 0.34, 0.36, 0.25, 0.27],
@@ -66,7 +59,7 @@
       "intake": {"runner": [0.25, 45], "throttle": "single", "tb": 75, "plenum": [0.2, 100], "airbox": [0.15, 300],
                  "snorkel": [0.08, 60]}
     },
-    "soundTone": {"bright": 0.8, "rasp": 0.15, "roar": 0.55, "pulse": 0.0011, "noise": 0.22, "gain": 1.0, "lope": 0.15, "intake": 4},
+    "soundTone": {"bright": 0.8, "roar": 0.55, "pulse": 0.0011, "noise": 0.22, "gain": 1.0, "lope": 0.15, "intake": 4},
     "afterfire": {"fuel": "carb", "cutDelay": 0, "limiter": "fuel", "shiftCut": "fuel"},
     "transmission": {"type": "converter", "style": "normal"},
     "stockExhaust": "v8-classic-single"
@@ -85,13 +78,10 @@
     "engineInertia": 0.24,
     "gears": [-2.3, 0, 2.52, 1.88, 1.46, 1.0],
     "finalDrive": 3.73,
-    "shiftTime": 0.3,
     "launchRpm": 3200,
     "wheelRadius": 0.34,
-    "drive": "rwd",
     "gearbox": {"shafts": 2, "fd": [11, 41]},
     "exhaustBanks": [0, 1, 1, 0, 1, 0, 0, 1],
-    "popiness": 0.45,
     "acoustics": {
       "bore": 107, "stroke": 97, "compression": 10.5, "valves": 2, "rodRatio": 3.2, "lobeSeparation": 110, "firing": [1, 8, 4, 3, 6, 5, 7, 2], "exCam": 284, "inCam": 280,
       "manifold": {"layout": "3-1x2", "primary": [0.8, 48], "primaryLens": [0.8, 0.82, 0.78, 0.81, 0.79, 0.83, 0.8, 0.78],
@@ -99,7 +89,7 @@
       "intake": {"runner": [0.22, 50], "throttle": "single", "tb": 85, "plenum": [0.18, 110], "airbox": [0.12, 330],
                  "snorkel": [0.06, 80]}
     },
-    "soundTone": {"bright": 1.0, "rasp": 0.3, "roar": 0.7, "pulse": 0.001, "noise": 0.25, "gain": 0.8, "lope": 0.7, "intake": 8,
+    "soundTone": {"bright": 1.0, "roar": 0.7, "pulse": 0.001, "noise": 0.25, "gain": 0.8, "lope": 0.7, "intake": 8,
                   "idleMap": 0.55},
     "afterfire": {"fuel": "carb", "cutDelay": 0, "limiter": "fuel", "shiftCut": "fuel"},
     "transmission": {"type": "driver", "style": "normal"},
@@ -119,13 +109,10 @@
     "engineInertia": 0.2,
     "gears": [-2.3, 0, 2.84, 1.55, 1.0, 0.7],
     "finalDrive": 3.27,
-    "shiftTime": 0.3,
     "launchRpm": 2600,
     "wheelRadius": 0.33,
-    "drive": "rwd",
     "gearbox": {"shafts": 2, "fd": [11, 36]},
     "exhaustBanks": [0, 1, 1, 0, 1, 0, 0, 1],
-    "popiness": 0.25,
     "acoustics": {
       "bore": 90, "stroke": 90, "compression": 9.4, "valves": 2, "rodRatio": 3.35, "lobeSeparation": 114, "firing": [1, 8, 4, 3, 6, 5, 7, 2], "exCam": 240, "inCam": 236,
       "manifold": {"layout": "3-1x2", "primary": [0.3, 40], "primaryLens": [0.26, 0.28, 0.32, 0.34, 0.36, 0.38, 0.28, 0.3],
@@ -133,7 +120,7 @@
       "intake": {"runner": [0.4, 42], "throttle": "single", "tb": 65, "plenum": [0.35, 90], "duct": [0.9, 75],
                  "airbox": [0.3, 180], "snorkel": [0.25, 70]}
     },
-    "soundTone": {"bright": 0.9, "rasp": 0.16, "roar": 0.45, "pulse": 0.001, "noise": 0.25, "gain": 1.0, "intake": 2},
+    "soundTone": {"bright": 0.9, "roar": 0.45, "pulse": 0.001, "noise": 0.25, "gain": 1.0, "intake": 2},
     "afterfire": {"fuel": "mpi", "overrunFuel": 0, "cutDelay": 0.3, "limiter": "fuel", "shiftCut": "fuel"},
     "transmission": {"type": "converter", "upTime": 0.35, "downTime": 0.28, "slip": 0.03, "style": "normal"},
     "stockExhaust": "v8-sedan-dual"
@@ -147,7 +134,6 @@
     "turboParallel": true,
     "turboSpool": [3000, 1500],
     "turboBoost": 1.1,
-    "turboLag": 0.45,
     "turboSpec": {"inducer": 42, "blades": [6, 6], "valve": "atmo", "piping": 11},
     "idleRpm": 950,
     "redlineRpm": 7800,
@@ -158,13 +144,10 @@
     "engineInertia": 0.12,
     "gears": [-3.0, 0, 2.9, 1.95, 1.45, 1.12, 0.9],
     "finalDrive": 3.9,
-    "shiftTime": 0.25,
     "launchRpm": 4500,
     "wheelRadius": 0.33,
-    "drive": "awd",
     "gearbox": {"shafts": 2, "fd": [10, 39]},
     "exhaustBanks": [0, 1, 0, 1, 0, 1, 0, 1],
-    "popiness": 0.55,
     "acoustics": {
       "bore": 82,
       "stroke": 71, "compression": 7.7, "valves": 4, "rodRatio": 3.5, "lobeSeparation": 112,
@@ -187,7 +170,7 @@
         "snorkel": [0.2, 75]
       }
     },
-    "soundTone": {"bright": 1.2, "rasp": 0.3, "roar": 0.45, "pulse": 0.0008, "noise": 0.28, "gain": 1.05},
+    "soundTone": {"bright": 1.2, "roar": 0.45, "pulse": 0.0008, "noise": 0.28, "gain": 1.05},
     "afterfire": {"fuel": "mpi", "overrunFuel": 0, "cutDelay": 0.25, "limiter": "ignition", "shiftCut": "ignition"},
     "transmission": {"type": "driver", "style": "normal"},
     "stockExhaust": "supercar-twin-turbo"
@@ -206,13 +189,10 @@
     "engineInertia": 0.13,
     "gears": [-3.1, 0, 2.6, 1.72, 1.3, 1.03, 0.84, 0.68],
     "finalDrive": 3.36,
-    "shiftTime": 0.22,
     "launchRpm": 4500,
     "wheelRadius": 0.33,
-    "drive": "rwd",
     "gearbox": {"shafts": 2, "fd": [11, 37]},
     "exhaustBanks": [0, 1, 0, 1, 0, 1],
-    "popiness": 0.6,
     "acoustics": {
       "bore": 94,
       "stroke": 84, "compression": 11.5, "valves": 4, "rodRatio": 3.4, "lobeSeparation": 106,
@@ -236,7 +216,6 @@
     },
     "soundTone": {
       "bright": 1.12,
-      "rasp": 0.36,
       "roar": 0.6,
       "pulse": 0.001,
       "noise": 0.26,
@@ -263,13 +242,10 @@
     "engineInertia": 0.24,
     "gears": [-2.9, 0, 2.66, 1.78, 1.3, 1.0, 0.8],
     "finalDrive": 3.07,
-    "shiftTime": 0.32,
     "launchRpm": 2800,
     "wheelRadius": 0.34,
-    "drive": "rwd",
     "gearbox": {"shafts": 2, "fd": [13, 40]},
     "exhaustBanks": [0, 1, 0, 1, 0, 1, 0, 1, 0, 1],
-    "popiness": 0.5,
     "acoustics": {
       "bore": 102,
       "stroke": 98, "compression": 9.1, "valves": 2, "rodRatio": 3.2, "lobeSeparation": 114,
@@ -293,7 +269,6 @@
     },
     "soundTone": {
       "bright": 0.95,
-      "rasp": 0.45,
       "roar": 0.7,
       "pulse": 0.0011,
       "noise": 0.3,
@@ -319,13 +294,10 @@
     "engineInertia": 0.15,
     "gears": [-2.9, 0, 2.3, 1.6, 1.2, 0.95, 0.8],
     "finalDrive": 4.1,
-    "shiftTime": 0.22,
     "launchRpm": 4200,
     "wheelRadius": 0.33,
-    "drive": "awd",
     "gearbox": {"shafts": 2, "fd": [10, 41]},
     "exhaustBanks": [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1],
-    "popiness": 0.45,
     "acoustics": {
       "bore": 87,
       "stroke": 80, "compression": 10, "valves": 4, "rodRatio": 3.2, "lobeSeparation": 110,
@@ -349,7 +321,6 @@
     },
     "soundTone": {
       "bright": 1.25,
-      "rasp": 0.22,
       "roar": 0.5,
       "pulse": 0.0008,
       "noise": 0.24,
@@ -374,13 +345,10 @@
     "engineInertia": 0.13,
     "gears": [-3.0, 0, 3.82, 2.2, 1.52, 1.22, 0.97],
     "finalDrive": 3.44,
-    "shiftTime": 0.24,
     "launchRpm": 4000,
     "wheelRadius": 0.32,
-    "drive": "awd",
     "gearbox": {"shafts": 2, "fd": [9, 31]},
     "exhaustBanks": [0, 1, 0, 1, 0, 1],
-    "popiness": 0.4,
     "acoustics": {
       "bore": 100,
       "stroke": 76, "compression": 11.3, "valves": 2, "rodRatio": 3.35, "lobeSeparation": 112,
@@ -405,7 +373,6 @@
     },
     "soundTone": {
       "bright": 1.15,
-      "rasp": 0.35,
       "roar": 0.4,
       "pulse": 0.0009,
       "noise": 0.3,
@@ -430,13 +397,10 @@
     "engineInertia": 0.1,
     "gears": [-3.2, 0, 3.0, 1.9, 1.35, 1.05, 0.88],
     "finalDrive": 3.9,
-    "shiftTime": 0.35,
     "launchRpm": 2600,
     "wheelRadius": 0.29,
-    "drive": "fwd",
     "gearbox": {"shafts": 2, "fd": [15, 59]},
     "exhaustBanks": [0, 0, 1, 1],
-    "popiness": 0.2,
     "acoustics": {
       "bore": 79,
       "stroke": 81, "compression": 9.4, "valves": 2, "rodRatio": 3.3, "lobeSeparation": 112,
@@ -461,7 +425,6 @@
     },
     "soundTone": {
       "bright": 1.1,
-      "rasp": 0.2,
       "roar": 0.25,
       "pulse": 0.0009,
       "noise": 0.3,
@@ -486,13 +449,10 @@
     "engineInertia": 0.16,
     "gears": [-2.3, 0, 2.8, 1.55, 1.0, 0.7],
     "finalDrive": 3.29,
-    "shiftTime": 0.35,
     "launchRpm": 2200,
     "wheelRadius": 0.32,
-    "drive": "fwd",
     "gearbox": {"shafts": 2, "fd": [12, 40]},
     "exhaustBanks": [0, 1, 0, 1, 0, 1],
-    "popiness": 0.15,
     "acoustics": {
       "bore": 93,
       "stroke": 81, "compression": 8.9, "valves": 2, "rodRatio": 3.6, "lobeSeparation": 114,
@@ -515,7 +475,7 @@
         "snorkel": [0.25, 65]
       }
     },
-    "soundTone": {"bright": 0.85, "rasp": 0.12, "roar": 0.35, "pulse": 0.001, "noise": 0.25, "gain": 1.0},
+    "soundTone": {"bright": 0.85, "roar": 0.35, "pulse": 0.001, "noise": 0.25, "gain": 1.0},
     "afterfire": {"fuel": "mpi", "overrunFuel": 0, "cutDelay": 0.4, "limiter": "fuel", "shiftCut": "fuel"},
     "transmission": {"type": "converter", "upTime": 0.42, "downTime": 0.3, "style": "normal"},
     "stockExhaust": "v6-single"
@@ -534,13 +494,10 @@
     "engineInertia": 0.22,
     "gears": [-2.4, 0, 2.71, 1.55, 1.0],
     "finalDrive": 3.08,
-    "shiftTime": 0.4,
     "launchRpm": 1800,
     "wheelRadius": 0.33,
-    "drive": "rwd",
     "gearbox": {"shafts": 2, "fd": [13, 40]},
     "exhaustBanks": [0, 0, 0, 0, 0, 0],
-    "popiness": 0.25,
     "acoustics": {
       "bore": 94,
       "stroke": 96, "compression": 8.3, "valves": 2, "rodRatio": 3.3, "lobeSeparation": 112,
@@ -564,7 +521,6 @@
     },
     "soundTone": {
       "bright": 0.8,
-      "rasp": 0.16,
       "roar": 0.4,
       "pulse": 0.0011,
       "noise": 0.25,
@@ -589,13 +545,10 @@
     "engineInertia": 0.14,
     "gears": [-3.4, 0, 3.0, 1.95, 1.4, 1.1, 0.9],
     "finalDrive": 3.45,
-    "shiftTime": 0.3,
     "launchRpm": 3000,
     "wheelRadius": 0.32,
-    "drive": "rwd",
     "gearbox": {"shafts": 2, "fd": [11, 38]},
     "exhaustBanks": [0, 1, 0, 1, 0, 1],
-    "popiness": 0.2,
     "acoustics": {
       "bore": 84,
       "stroke": 84, "compression": 10.2, "valves": 4, "rodRatio": 3.2, "lobeSeparation": 112,
@@ -618,7 +571,7 @@
         "snorkel": [0.25, 65]
       }
     },
-    "soundTone": {"bright": 1.05, "rasp": 0.14, "roar": 0.35, "pulse": 0.0009, "noise": 0.24, "gain": 1.0},
+    "soundTone": {"bright": 1.05, "roar": 0.35, "pulse": 0.0009, "noise": 0.24, "gain": 1.0},
     "afterfire": {"fuel": "mpi", "overrunFuel": 0, "cutDelay": 0.3, "limiter": "fuel", "shiftCut": "fuel"},
     "transmission": {"type": "driver", "style": "normal"},
     "stockExhaust": "i6-sedan-twin"
@@ -632,7 +585,6 @@
     "turbo": true,
     "turboSpool": [1600, 1000],
     "turboBoost": 0.9,
-    "turboLag": 0.6,
     "turboSpec": {"inducer": 40, "blades": [6, 6], "turbineBlades": 9, "piping": 5, "gain": 1.3},
     "idleRpm": 750,
     "redlineRpm": 4200,
@@ -643,10 +595,8 @@
     "engineInertia": 0.2,
     "gears": [-3.6, 0, 3.2, 2.0, 1.4, 1.05, 0.88],
     "finalDrive": 4.1,
-    "shiftTime": 0.4,
     "launchRpm": 1800,
     "wheelRadius": 0.36,
-    "drive": "awd",
     "gearbox": {"shafts": 2, "fd": [10, 41]},
     "exhaustBanks": [0, 0, 0, 0],
     "acoustics": {
@@ -674,7 +624,6 @@
     },
     "soundTone": {
       "bright": 0.9,
-      "rasp": 0.25,
       "roar": 0.35,
       "pulse": 0.0012,
       "noise": 0.32,
@@ -693,7 +642,6 @@
     "turbo": true,
     "turboSpool": [1500, 1000],
     "turboBoost": 0.8,
-    "turboLag": 0.6,
     "turboSpec": {"inducer": 44, "blades": [6, 6], "turbineBlades": 9, "piping": 7, "gain": 1.7},
     "idleRpm": 750,
     "redlineRpm": 4200,
@@ -704,10 +652,8 @@
     "engineInertia": 0.24,
     "gears": [-3.6, 0, 3.3, 2.05, 1.42, 1.06, 0.88],
     "finalDrive": 4.3,
-    "shiftTime": 0.45,
     "launchRpm": 1700,
     "wheelRadius": 0.35,
-    "drive": "rwd",
     "gearbox": {"shafts": 2, "fd": [9, 39]},
     "exhaustBanks": [0, 0, 0, 0, 0],
     "acoustics": {
@@ -735,7 +681,6 @@
     },
     "soundTone": {
       "bright": 0.85,
-      "rasp": 0.22,
       "roar": 0.38,
       "pulse": 0.0012,
       "noise": 0.3,
@@ -754,7 +699,6 @@
     "turbo": true,
     "turboSpool": [900, 600],
     "turboBoost": 1.6,
-    "turboLag": 0.8,
     "turboSpec": {"inducer": 76, "blades": [7, 7], "turbineBlades": 12, "piping": 25, "gain": 2.6},
     "idleRpm": 600,
     "redlineRpm": 2100,
@@ -765,10 +709,8 @@
     "engineInertia": 1.2,
     "gears": [-11.0, 0, 12.1, 8.4, 6.0, 4.3, 3.0, 2.1, 1.5, 1.0],
     "finalDrive": 3.9,
-    "shiftTime": 0.6,
     "launchRpm": 1100,
     "wheelRadius": 0.52,
-    "drive": "rwd",
     "gearbox": {"shafts": 3, "fd": [8, 31]},
     "exhaustBanks": [0, 0, 0, 0, 0, 0],
     "acoustics": {
@@ -797,7 +739,6 @@
     },
     "soundTone": {
       "bright": 0.7,
-      "rasp": 0.18,
       "roar": 0.55,
       "pulse": 0.0014,
       "noise": 0.3,
@@ -821,13 +762,10 @@
     "engineInertia": 0.1,
     "gears": [-3.0, 0, 3.23, 2.1, 1.52, 1.16, 0.94],
     "finalDrive": 4.4,
-    "shiftTime": 0.3,
     "launchRpm": 4500,
     "wheelRadius": 0.3,
-    "drive": "fwd",
     "gearbox": {"shafts": 2, "fd": [14, 62]},
     "exhaustBanks": [0, 0, 1, 1],
-    "popiness": 0.35,
     "acoustics": {
       "bore": 84,
       "stroke": 89, "compression": 10.6, "valves": 4, "rodRatio": 3.2, "lobeSeparation": 108,
@@ -853,7 +791,6 @@
     },
     "soundTone": {
       "bright": 1.15,
-      "rasp": 0.22,
       "roar": 0.3,
       "pulse": 0.0008,
       "noise": 0.28,
@@ -872,7 +809,6 @@
     "turbo": true,
     "turboSpool": [2800, 1500],
     "turboBoost": 1.0,
-    "turboLag": 0.55,
     "turboSpec": {"inducer": 44, "blades": [6, 6], "valve": "atmo", "piping": 6, "gain": 1.3},
     "idleRpm": 850,
     "redlineRpm": 7000,
@@ -883,13 +819,10 @@
     "engineInertia": 0.12,
     "gears": [-3.3, 0, 3.15, 1.95, 1.4, 1.08, 0.86],
     "finalDrive": 4.1,
-    "shiftTime": 0.3,
     "launchRpm": 4000,
     "wheelRadius": 0.31,
-    "drive": "rwd",
     "gearbox": {"shafts": 2, "fd": [10, 41]},
     "exhaustBanks": [0, 0, 0, 0],
-    "popiness": 0.45,
     "acoustics": {
       "bore": 86,
       "stroke": 86, "compression": 8.8, "valves": 4, "rodRatio": 3.4, "lobeSeparation": 112,
@@ -913,7 +846,7 @@
         "snorkel": [0.25, 70]
       }
     },
-    "soundTone": {"bright": 1.05, "rasp": 0.2, "roar": 0.3, "pulse": 0.0008, "noise": 0.3, "gain": 1.0},
+    "soundTone": {"bright": 1.05, "roar": 0.3, "pulse": 0.0008, "noise": 0.3, "gain": 1.0},
     "afterfire": {"fuel": "mpi", "overrunFuel": 0, "cutDelay": 0.3, "limiter": "ignition", "shiftCut": "fuel"},
     "transmission": {"type": "driver", "style": "sporty"},
     "stockExhaust": "tuner-turbo-stock"
@@ -927,7 +860,6 @@
     "turbo": true,
     "turboSpool": [2600, 1400],
     "turboBoost": 0.9,
-    "turboLag": 0.45,
     "turboSpec": {"inducer": 38, "blades": [5, 5], "valve": "atmo", "piping": 7},
     "idleRpm": 1000,
     "redlineRpm": 8000,
@@ -938,12 +870,9 @@
     "engineInertia": 0.09,
     "gears": [-3.5, 0, 3.48, 2.02, 1.39, 1.0, 0.72],
     "finalDrive": 4.1,
-    "shiftTime": 0.28,
     "launchRpm": 4500,
     "wheelRadius": 0.31,
-    "drive": "rwd",
     "gearbox": {"shafts": 2, "fd": [10, 41]},
-    "popiness": 0.7,
     "acoustics": {
       "manifold": {"layout": "rotary-turbo", "primary": [0.16, 48], "dump": [0.45, 62]},
       "intake": {
@@ -956,7 +885,7 @@
         "snorkel": [0.25, 70]
       }
     },
-    "soundTone": {"bright": 1.1, "rasp": 0.25, "roar": 0.32, "pulse": 0.0009, "noise": 0.3, "gain": 1.0},
+    "soundTone": {"bright": 1.1, "roar": 0.32, "pulse": 0.0009, "noise": 0.3, "gain": 1.0},
     "afterfire": {"fuel": "mpi", "overrunFuel": 0.6, "cutDelay": 0.2, "limiter": "fuel", "shiftCut": "fuel"},
     "transmission": {"type": "driver", "style": "sporty"},
     "stockExhaust": "rotary-stock"
@@ -970,7 +899,6 @@
     "turboParallel": true,
     "turboSpool": [3000, 1500],
     "turboBoost": 1.0,
-    "turboLag": 0.5,
     "turboSpec": {"inducer": 40, "blades": [6, 6], "valve": "none", "piping": 16},
     "idleRpm": 850,
     "redlineRpm": 7500,
@@ -981,13 +909,10 @@
     "engineInertia": 0.13,
     "gears": [-3.0, 0, 3.25, 1.95, 1.4, 1.08, 0.86],
     "finalDrive": 3.9,
-    "shiftTime": 0.28,
     "launchRpm": 4300,
     "wheelRadius": 0.32,
-    "drive": "rwd",
     "gearbox": {"shafts": 2, "fd": [10, 39]},
     "exhaustBanks": [0, 1, 0, 1, 0, 1],
-    "popiness": 0.5,
     "acoustics": {
       "bore": 86,
       "stroke": 74, "compression": 8.5, "valves": 4, "rodRatio": 3.3, "lobeSeparation": 113,
@@ -1010,7 +935,7 @@
         "snorkel": [0.25, 75]
       }
     },
-    "soundTone": {"bright": 1.15, "rasp": 0.22, "roar": 0.36, "pulse": 0.0008, "noise": 0.28, "gain": 1.05},
+    "soundTone": {"bright": 1.15, "roar": 0.36, "pulse": 0.0008, "noise": 0.28, "gain": 1.05},
     "afterfire": {"fuel": "mpi", "overrunFuel": 0, "cutDelay": 0.3, "limiter": "ignition", "shiftCut": "fuel"},
     "transmission": {"type": "driver", "style": "sporty"},
     "stockExhaust": "i6-turbo-stock"
@@ -1024,7 +949,6 @@
     "turboParallel": true,
     "turboSpool": [2700, 1400],
     "turboBoost": 0.9,
-    "turboLag": 0.5,
     "turboSpec": {"inducer": 38, "blades": [5, 5], "valve": "recirc", "piping": 8},
     "idleRpm": 800,
     "redlineRpm": 7000,
@@ -1035,13 +959,10 @@
     "engineInertia": 0.14,
     "gears": [-3.1, 0, 3.0, 1.9, 1.35, 1.05, 0.84],
     "finalDrive": 3.9,
-    "shiftTime": 0.28,
     "launchRpm": 4000,
     "wheelRadius": 0.32,
-    "drive": "rwd",
     "gearbox": {"shafts": 2, "fd": [10, 39]},
     "exhaustBanks": [0, 1, 0, 1, 0, 1],
-    "popiness": 0.45,
     "acoustics": {
       "bore": 87,
       "stroke": 83, "compression": 8, "valves": 4, "rodRatio": 3.5, "lobeSeparation": 113,
@@ -1064,7 +985,7 @@
         "snorkel": [0.25, 75]
       }
     },
-    "soundTone": {"bright": 1.1, "rasp": 0.26, "roar": 0.4, "pulse": 0.0009, "noise": 0.3, "gain": 1.05},
+    "soundTone": {"bright": 1.1, "roar": 0.4, "pulse": 0.0009, "noise": 0.3, "gain": 1.05},
     "afterfire": {"fuel": "mpi", "overrunFuel": 0, "cutDelay": 0.3, "limiter": "ignition", "shiftCut": "fuel"},
     "transmission": {"type": "driver", "style": "sporty"},
     "stockExhaust": "v6-turbo-stock"
@@ -1083,13 +1004,10 @@
     "engineInertia": 0.2,
     "gears": [-2.9, 0, 2.66, 1.78, 1.3, 1.0, 0.74],
     "finalDrive": 3.42,
-    "shiftTime": 0.3,
     "launchRpm": 3500,
     "wheelRadius": 0.33,
-    "drive": "rwd",
     "gearbox": {"shafts": 2, "fd": [12, 41]},
     "exhaustBanks": [0, 1, 1, 0, 1, 0, 0, 1],
-    "popiness": 0.4,
     "acoustics": {
       "bore": 101.6,
       "stroke": 88.4, "compression": 10.1, "valves": 2, "rodRatio": 3.5, "lobeSeparation": 115,
@@ -1114,7 +1032,6 @@
     },
     "soundTone": {
       "bright": 0.95,
-      "rasp": 0.24,
       "roar": 0.6,
       "pulse": 0.001,
       "noise": 0.26,
@@ -1140,13 +1057,10 @@
     "engineInertia": 0.3,
     "gears": [-2.3, 0, 3.06, 1.63, 1.0, 0.7],
     "finalDrive": 3.73,
-    "shiftTime": 0.4,
     "launchRpm": 2400,
     "wheelRadius": 0.38,
-    "drive": "awd",
     "gearbox": {"shafts": 2, "fd": [11, 41]},
     "exhaustBanks": [0, 1, 1, 0, 1, 0, 0, 1],
-    "popiness": 0.25,
     "acoustics": {
       "bore": 101.6,
       "stroke": 88.4, "compression": 9.3, "valves": 2, "rodRatio": 3.3, "lobeSeparation": 114,
@@ -1171,7 +1085,6 @@
     },
     "soundTone": {
       "bright": 0.8,
-      "rasp": 0.14,
       "roar": 0.55,
       "pulse": 0.0011,
       "noise": 0.24,
@@ -1197,13 +1110,10 @@
     "engineInertia": 0.26,
     "gears": [-2.3, 0, 2.52, 1.88, 1.46, 1.0],
     "finalDrive": 3.9,
-    "shiftTime": 0.3,
     "launchRpm": 3500,
     "wheelRadius": 0.34,
-    "drive": "rwd",
     "gearbox": {"shafts": 2, "fd": [10, 39]},
     "exhaustBanks": [0, 1, 1, 0, 1, 0, 0, 1],
-    "popiness": 0.75,
     "acoustics": {
       "bore": 107.9,
       "stroke": 95.3, "compression": 8, "valves": 2, "rodRatio": 3.3, "lobeSeparation": 114,
@@ -1228,7 +1138,6 @@
     },
     "soundTone": {
       "bright": 1.05,
-      "rasp": 0.36,
       "roar": 0.75,
       "pulse": 0.0011,
       "noise": 0.28,
@@ -1255,13 +1164,10 @@
     "engineInertia": 0.14,
     "gears": [-2.5, 0, 2.2, 1.64, 1.28, 1.0],
     "finalDrive": 4.3,
-    "shiftTime": 0.25,
     "launchRpm": 5000,
     "wheelRadius": 0.33,
-    "drive": "rwd",
     "gearbox": {"shafts": 2, "fd": [10, 43]},
     "exhaustBanks": [0, 1, 1, 0, 1, 0, 0, 1],
-    "popiness": 0.8,
     "acoustics": {
       "gearDrive": 0.7,
       "bore": 104.8,
@@ -1286,7 +1192,6 @@
     },
     "soundTone": {
       "bright": 1.2,
-      "rasp": 0.38,
       "roar": 0.75,
       "pulse": 0.0009,
       "noise": 0.3,
@@ -1312,13 +1217,10 @@
     "engineInertia": 0.2,
     "gears": [-2.4, 0, 2.48, 1.48, 1.0, 0.75],
     "finalDrive": 3.15,
-    "shiftTime": 0.4,
     "launchRpm": 2500,
     "wheelRadius": 0.33,
-    "drive": "rwd",
     "gearbox": {"shafts": 2, "fd": [13, 41]},
     "exhaustBanks": [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1],
-    "popiness": 0.15,
     "acoustics": {
       "bore": 89,
       "stroke": 80, "compression": 9.5, "valves": 4, "rodRatio": 3.4, "lobeSeparation": 112,
@@ -1343,7 +1245,6 @@
     },
     "soundTone": {
       "bright": 0.85,
-      "rasp": 0.08,
       "roar": 0.4,
       "pulse": 0.0008,
       "noise": 0.2,
@@ -1368,13 +1269,10 @@
     "engineInertia": 0.12,
     "gears": [-3.8, 0, 3.8, 2.06, 1.26, 0.93],
     "finalDrive": 4.4,
-    "shiftTime": 0.45,
     "launchRpm": 2400,
     "wheelRadius": 0.33,
-    "drive": "rwd",
     "gearbox": {"shafts": 2, "fd": [8, 35]},
     "exhaustBanks": [0, 1, 0, 1],
-    "popiness": 0.35,
     "acoustics": {
       "bore": 85.5,
       "stroke": 69, "compression": 7.5, "valves": 2, "rodRatio": 3.9, "lobeSeparation": 108,
@@ -1394,7 +1292,6 @@
     },
     "soundTone": {
       "bright": 1.05,
-      "rasp": 0.32,
       "roar": 0.3,
       "pulse": 0.0011,
       "noise": 0.32,
@@ -1414,7 +1311,6 @@
     "turbo": true,
     "turboSpool": [1400, 900],
     "turboBoost": 0.7,
-    "turboLag": 0.6,
     "turboSpec": {"inducer": 52, "blades": [6, 6], "turbineBlades": 10, "piping": 10, "gain": 1.6},
     "idleRpm": 680,
     "redlineRpm": 3400,
@@ -1425,10 +1321,8 @@
     "engineInertia": 0.4,
     "gears": [-2.3, 0, 2.48, 1.48, 1.0, 0.75],
     "finalDrive": 3.73,
-    "shiftTime": 0.45,
     "launchRpm": 1700,
     "wheelRadius": 0.38,
-    "drive": "awd",
     "gearbox": {"shafts": 2, "fd": [11, 41]},
     "exhaustBanks": [0, 1, 1, 0, 1, 0, 0, 1],
     "acoustics": {
@@ -1456,7 +1350,6 @@
     },
     "soundTone": {
       "bright": 0.75,
-      "rasp": 0.16,
       "roar": 0.5,
       "pulse": 0.0013,
       "noise": 0.28,
@@ -1482,10 +1375,8 @@
     "engineInertia": 0.5,
     "gears": [-5.0, 0, 5.2, 3.2, 1.9, 1.0],
     "finalDrive": 6.0,
-    "shiftTime": 0.6,
     "launchRpm": 1200,
     "wheelRadius": 0.6,
-    "drive": "rwd",
     "gearbox": {"shafts": 3, "fd": [8, 41]},
     "exhaustBanks": [0, 0, 0],
     "acoustics": {
@@ -1507,7 +1398,6 @@
     },
     "soundTone": {
       "bright": 0.9,
-      "rasp": 0.28,
       "roar": 0.4,
       "pulse": 0.0014,
       "noise": 0.32,
@@ -1527,7 +1417,6 @@
     "turboParallel": true,
     "turboSpool": [1100, 700],
     "turboBoost": 1.2,
-    "turboLag": 0.8,
     "turboSpec": {"inducer": 72, "blades": [7, 7], "turbineBlades": 12, "piping": 40, "gain": 0.6},
     "idleRpm": 700,
     "redlineRpm": 2600,
@@ -1537,10 +1426,8 @@
     "engineInertia": 1.5,
     "gears": [-4.0, 0, 4.0, 2.4, 1.5, 1.0],
     "finalDrive": 8.0,
-    "shiftTime": 0.7,
     "launchRpm": 1200,
     "wheelRadius": 0.4,
-    "drive": "rwd",
     "gearbox": {"shafts": 3, "fd": [8, 41]},
     "exhaustBanks": [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1],
     "acoustics": {
@@ -1568,7 +1455,6 @@
     },
     "soundTone": {
       "bright": 0.7,
-      "rasp": 0.2,
       "roar": 0.6,
       "pulse": 0.0014,
       "noise": 0.3,
@@ -1591,13 +1477,10 @@
     "engineInertia": 0.04,
     "gears": [-3.0, 0, 3.0, 1.6, 1.0],
     "finalDrive": 4.0,
-    "shiftTime": 0.4,
     "launchRpm": 2500,
     "wheelRadius": 0.2,
-    "drive": "rwd",
     "gearbox": {"shafts": 2, "fd": [10, 40]},
     "exhaustBanks": [0, 0],
-    "popiness": 0.3,
     "acoustics": {
       "bore": 70,
       "stroke": 60, "compression": 8, "valves": 2, "rodRatio": 3.3, "lobeSeparation": 108,
@@ -1616,7 +1499,6 @@
     },
     "soundTone": {
       "bright": 1.2,
-      "rasp": 0.35,
       "roar": 0.15,
       "pulse": 0.0012,
       "noise": 0.35,
@@ -1641,13 +1523,10 @@
     "engineInertia": 0.025,
     "gears": [-3.0, 0, 2.73, 1.95, 1.6, 1.38, 1.22],
     "finalDrive": 4.6,
-    "shiftTime": 0.12,
     "launchRpm": 6000,
     "wheelRadius": 0.3,
-    "drive": "rwd",
     "gearbox": {"shafts": 2, "fd": [16, 46]},
     "exhaustBanks": [0, 0, 1, 1],
-    "popiness": 0.4,
     "acoustics": {
       "bore": 65,
       "stroke": 45, "compression": 12, "valves": 4, "rodRatio": 4, "lobeSeparation": 105,
@@ -1672,7 +1551,6 @@
     },
     "soundTone": {
       "bright": 1.2,
-      "rasp": 0.25,
       "roar": 0.22,
       "pulse": 0.0007,
       "noise": 0.28,
@@ -1698,13 +1576,10 @@
     "engineInertia": 0.022,
     "gears": [-3.0, 0, 2.5, 1.85, 1.5, 1.28, 1.13],
     "finalDrive": 4.6,
-    "shiftTime": 0.1,
     "launchRpm": 9000,
     "wheelRadius": 0.3,
-    "drive": "rwd",
     "gearbox": {"shafts": 2, "fd": [16, 46]},
     "exhaustBanks": [0, 1, 1, 0],
-    "popiness": 0.6,
     "acoustics": {
       "bore": 56,
       "stroke": 50.6,
@@ -1732,7 +1607,6 @@
     },
     "soundTone": {
       "bright": 1.35,
-      "rasp": 0.45,
       "roar": 0.18,
       "pulse": 0.0006,
       "noise": 0.4,
@@ -1758,13 +1632,10 @@
     "engineInertia": 0.01,
     "gears": [-3.0, 0, 1.0],
     "finalDrive": 11.0,
-    "shiftTime": 0.3,
     "launchRpm": 5500,
     "wheelRadius": 0.22,
-    "drive": "rwd",
     "gearbox": {"shafts": 2, "fd": [12, 40]},
     "exhaustBanks": [0],
-    "popiness": 0.4,
     "acoustics": {
       "bore": 40,
       "stroke": 39.2,
@@ -1783,7 +1654,7 @@
         "snorkel": [0.06, 20]
       }
     },
-    "soundTone": {"bright": 1.3, "rasp": 0.4, "roar": 0.1, "pulse": 0.0009, "noise": 0.4, "gain": 0.85, "intake": 2},
+    "soundTone": {"bright": 1.3, "roar": 0.1, "pulse": 0.0009, "noise": 0.4, "gain": 0.85, "intake": 2},
     "afterfire": {"fuel": "carb", "cutDelay": 0, "limiter": "ignition", "shiftCut": "fuel"},
     "transmission": {"type": "converter", "style": "calm", "stall": 6000, "slip": 0.12},
     "stockExhaust": "scooter-can"
@@ -1801,13 +1672,10 @@
     "engineInertia": 0.06,
     "gears": [-3.0, 0, 3.2, 2.2, 1.6, 1.25],
     "finalDrive": 3.2,
-    "shiftTime": 0.4,
     "launchRpm": 2200,
     "wheelRadius": 0.32,
-    "drive": "rwd",
     "gearbox": {"shafts": 2, "fd": [14, 44]},
     "exhaustBanks": [0, 1],
-    "popiness": 0.5,
     "acoustics": {
       "bore": 88.8,
       "stroke": 127, "compression": 8.9, "valves": 2, "rodRatio": 3, "lobeSeparation": 108,
@@ -1827,7 +1695,6 @@
     },
     "soundTone": {
       "bright": 0.95,
-      "rasp": 0.3,
       "roar": 0.45,
       "pulse": 0.0013,
       "noise": 0.3,
@@ -1852,13 +1719,10 @@
     "engineInertia": 0.02,
     "gears": [-3.0, 0, 2.4, 1.8, 1.45, 1.2, 1.0],
     "finalDrive": 6.5,
-    "shiftTime": 0.15,
     "launchRpm": 5500,
     "wheelRadius": 0.33,
-    "drive": "rwd",
     "gearbox": {"shafts": 2, "fd": [13, 50]},
     "exhaustBanks": [0],
-    "popiness": 0.55,
     "acoustics": {
       "bore": 90,
       "stroke": 62.8, "compression": 12, "valves": 4, "rodRatio": 3.5, "lobeSeparation": 106,
@@ -1877,7 +1741,6 @@
     },
     "soundTone": {
       "bright": 1.05,
-      "rasp": 0.35,
       "roar": 0.3,
       "pulse": 0.0011,
       "noise": 0.32,
@@ -1902,13 +1765,10 @@
     "engineInertia": 0.3,
     "gears": [-1.8, 0, 1.82, 1.0],
     "finalDrive": 4.1,
-    "shiftTime": 0.35,
     "launchRpm": 3600,
     "wheelRadius": 0.8,
-    "drive": "awd",
     "gearbox": {"shafts": 2, "fd": [10, 41]},
     "exhaustBanks": [0, 1, 1, 0, 1, 0, 0, 1],
-    "popiness": 1.0,
     "acoustics": {
       "bore": 115.6,
       "stroke": 107.9, "compression": 12, "valves": 2, "rodRatio": 3.3, "lobeSeparation": 112,
@@ -1932,7 +1792,6 @@
     },
     "soundTone": {
       "bright": 1.0,
-      "rasp": 0.4,
       "roar": 0.85,
       "pulse": 0.0012,
       "noise": 0.3,
@@ -1959,13 +1818,10 @@
     "engineInertia": 0.22,
     "gears": [-2.3, 0, 2.52, 1.88, 1.46, 1.0],
     "finalDrive": 3.9,
-    "shiftTime": 0.3,
     "launchRpm": 3500,
     "wheelRadius": 0.34,
-    "drive": "rwd",
     "gearbox": {"shafts": 2, "fd": [10, 39]},
     "exhaustBanks": [0, 1, 1, 0, 1, 0, 0, 1],
-    "popiness": 0.8,
     "acoustics": {
       "bore": 101.6,
       "stroke": 98.4, "compression": 8, "valves": 2, "rodRatio": 3.4, "lobeSeparation": 112,
@@ -1989,7 +1845,6 @@
     },
     "soundTone": {
       "bright": 1.0,
-      "rasp": 0.38,
       "roar": 0.72,
       "pulse": 0.0012,
       "noise": 0.3,

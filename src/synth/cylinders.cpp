@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-#include "grw/jsmath.h"
+#include "grw/mathx.h"
 
 namespace grw {
 

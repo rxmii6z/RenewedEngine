@@ -13,8 +13,8 @@ profile = engine  +  the car's "set" and "transmission"  +  stock exhaust line  
 Cars that share an engine and change nothing share their profiles. The synth of a profile is only built (calibrated)
 when you get into the car, on a worker thread, along with the car's other exhaust lines.
 
-The log (`RenewedEngine.log`) lists every car it found and the profiles it built, and it names any id that is
-missing.
+The log (`RenewedEngine.log`) counts the engines, lines and cars it found, says which profile each car you drive gets,
+and names any id that is missing.
 
 ## vehicles.json
 
@@ -38,7 +38,7 @@ missing.
 | `parts` | this car's own exhaust parts → line id (added to, or replacing, the generic ones) |
 | `line` | this car's changes to the stock line, with the fields of a change of the stock line (below). Every car should have one: two cars with the same engine must not sound the same. Tuning parts then apply on top of it |
 | `transmission` | this car's gearbox and the way it is driven: merged over the engine's, or replacing it when it has a `type` (below) |
-| `set` | any engine field for this car only: `gears`, `finalDrive`, `idleRpm`, `shiftTime`, `soundTone`... |
+| `set` | any engine field for this car only: `gears`, `finalDrive`, `idleRpm`, `soundTone`... |
 | `exhaustAt` | where the exhaust is heard from, when the model's exhaust frame is wrong (side pipes, zoomies): `[side, along, height]` as shares of the car's box: side -1 left to 1 right (0: both sides), along 0 front to 1 back, height 0 bottom to 1 top. The Hotknife: `[0, 0.33, 0.42]` |
 
 ### transmission
@@ -71,18 +71,17 @@ One object per engine id. The fields are those of the synth (the same as the pro
 |---|---|
 | `name`, `basis` | display name; what the numbers were estimated from |
 | `cylinders`, `engineType` | cylinder count; `piston` (default), `rotary`, `diesel` or `2-stroke` (a RenewedEngine addition) |
-| `turbo`, `turboSpool [start rpm, range]`, `turboBoost` (bar), `turboLag` (s), `turboParallel` | turbo |
+| `turbo`, `turboSpool [start rpm, range]`, `turboBoost` (bar), `turboParallel` | turbo |
 | `turboSpec` | the turbo's hardware (a RenewedEngine addition): `inducer` (compressor inducer, mm; 0 or absent = from the displacement), `blades [full, splitter]`, `turbineBlades`, `valve` (`atmo`: vents to the air, `recirc`: back to the inlet, `none`: the charge surges back through the compressor; default `recirc`, `none` on a diesel), `gate` (`internal` or `external`), `piping` (charge pipes and intercooler, litres; 0 = from the displacement), `gain` (a level trim, 1 by default) |
 | `idleRpm`, `redlineRpm`, `limiterRpm` | rev range |
 | `limiterType` (RenewedEngine) | the engine's rev limiter: `hard` (an old car's breaker or rotor cut: a deep "ra-ta-ta", ~7 Hz), `ecu` (an ECU's fuel cut: a quick "brrrap", ~12 Hz), `race` (a race ECU's ignition cut: sharp, ~18 Hz, with bangs), `soft` (an ECU that skips cylinders and retards the rest: the revs hold, a rough hum), `governor` (a diesel's or a small engine's governor: no cut, the fuel tapers off and the revs hunt a little). By default from the fuel system: carburettor `hard`, diesel `governor`, ignition cut `race`, else `ecu` |
 | `torqueCurve [[rpm, Nm], ...]` | full-load torque; shapes the push and the shifts (the push is scaled to the game's performance) |
 | `engineInertia` | the flywheel (kg·m²): how fast the free engine loses its revs; a car's is at least a street flywheel for its size |
-| `gears [reverse, 0, 1st, 2nd, ...]`, `finalDrive`, `shiftTime`, `launchRpm`, `wheelRadius`, `drive` (`fwd`, `rwd`, `awd`) | gearbox; the final drive is fitted to the game's top speed in game |
+| `gears [reverse, 0, 1st, 2nd, ...]`, `finalDrive`, `launchRpm`, `wheelRadius` | gearbox; the final drive is fitted to the game's top speed in game |
 | `gearbox {shafts, fd [teeth, teeth]}` | gear whine |
 | `exhaustBanks` | which manifold each cylinder feeds |
-| `popiness` | how much the exhaust pops on lift-off (0 to 1.5) |
 | `acoustics` | the engine geometry: `bore`, `stroke` (mm), `compression` (ratio), `valves` (per cylinder, 2-5), `rodRatio` (rod length / crank radius, ~3.3), `lobeSeparation` (cam lobe centres, degrees, 98-120: smaller = more overlap), `firing` order, `exCam`, `inCam` (degrees), `manifold {layout, primary [len m, d mm], primaryLens, cross, uppipe, secondary, dump}`, `intake {runner, throttle: single or itb, tb, plenum, duct, airbox, snorkel, filter: "cone" for an open cone instead of the airbox (automatic with a tuning exhaust)}`, `fan {ratio, blades}` (engine-driven fan), `fireAt` (degrees in the cycle where each cylinder fires, in firing order, for uneven firing such as a V-twin; a RenewedEngine addition), `blower {ratio, lobes, gain}` (a Roots supercharger's whine: crank ratio, pulses per blower turn, level; a RenewedEngine addition), `gearDrive` (0-1: the whirr of a timing gear train, big diesels and race engines), `caseCompression` (two-stroke: compression ratio of the crankcase, ~1.4) |
-| `soundTone` | mix of the synth: `bright`, `rasp`, `roar`, `pulse`, `noise`, `gain`, `intake`, `idleMap`, `closedMap`, `lope` (lumpy idle of a big cam), `elecFan`, `turbo` (gain of the turbo whistle, 1 by default) and `knock` (gain of the diesel clatter, 1 by default): both RenewedEngine additions; `idleGain` (dB, RenewedEngine): brings a quiet idle up below 2 kHz (its body, not its hiss nor the turbo), fading out as the revs or the throttle rise (set per car in its `line`, so the tuning lines keep it) |
+| `soundTone` | mix of the synth: `bright`, `roar`, `pulse`, `noise`, `gain`, `intake`, `idleMap`, `closedMap`, `lope` (lumpy idle of a big cam), `elecFan`, `turbo` (gain of the turbo whistle, 1 by default) and `knock` (gain of the diesel clatter, 1 by default): both RenewedEngine additions; `idleGain` (dB, RenewedEngine): brings a quiet idle up below 2 kHz (its body, not its hiss nor the turbo), fading out as the revs or the throttle rise (set per car in its `line`, so the tuning lines keep it) |
 | `afterfire` | `fuel` (`carb`, `spi`, `mpi`, `di`, `race`), `overrunFuel`, `cutDelay`, `film`, `lambdaOverrun`, `limiter` and `shiftCut` (`fuel` or `ignition`), `als` (anti-lag), `overlap`, `factory` (0 to 1: how clean the factory's fuelling is set, fewer misfires and pops off the gas; 0.85 by itself on a stock line with a muffler that is not `straight`) |
 | `stockExhaust` | the exhaust line of this engine's cars, unless a car says otherwise |
 
@@ -131,5 +130,4 @@ Both kinds can also carry:
 |---|---|
 | `gainScale` | multiplies the loudness (`soundTone.gain`). A freer line is already louder, because the level is set on the stock line; in a car's `line` it brings the car to the loudness of its kind (measured A-weighted at full throttle against the Sultan: everyday cars 1 dB under it, trucks and supercars 0.5 to 1 dB over) |
 | `stockGain` | on a stock line only: multiplies the loudness of the car as it left the factory. Its tuning lines do not inherit it |
-| `popinessAdd` | adds to the engine's `popiness` |
 | `soundTone {...}`, `afterfire {...}` | replace those engine fields |

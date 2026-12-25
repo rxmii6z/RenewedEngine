@@ -1,4 +1,4 @@
-// RenewedEngine: the turbocharger (see grw/turbo.h).
+// The turbocharger (see grw/turbo.h).
 #include "grw/turbo.h"
 
 #include <algorithm>

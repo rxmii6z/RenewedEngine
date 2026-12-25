@@ -28,12 +28,12 @@ struct Parser {
     else { out += char(0xE0 | (cp >> 12)); out += char(0x80 | ((cp >> 6) & 0x3F)); out += char(0x80 | (cp & 0x3F)); }
   }
   bool str(std::string& out) {
-    if (s[i] != '"') return fail("chaîne attendue");
+    if (s[i] != '"') return fail("string expected");
     i++;
     while (i < s.size() && s[i] != '"') {
       char c = s[i++];
       if (c != '\\') { out += c; continue; }
-      if (i >= s.size()) return fail("échappement incomplet");
+      if (i >= s.size()) return fail("incomplete escape");
       char e = s[i++];
       switch (e) {
         case 'n': out += '\n'; break;
@@ -42,7 +42,7 @@ struct Parser {
         case 'b': out += '\b'; break;
         case 'f': out += '\f'; break;
         case 'u': {
-          if (i + 4 > s.size()) return fail("\\u incomplet");
+          if (i + 4 > s.size()) return fail("incomplete \\u");
           unsigned cp = std::strtoul(std::string(s.substr(i, 4)).c_str(), nullptr, 16);
           i += 4;
           utf8(out, cp);
@@ -51,13 +51,13 @@ struct Parser {
         default: out += e;
       }
     }
-    if (i >= s.size()) return fail("chaîne non terminée");
+    if (i >= s.size()) return fail("unterminated string");
     i++;
     return true;
   }
   bool value(Value& v) {
     ws();
-    if (i >= s.size()) return fail("fin inattendue");
+    if (i >= s.size()) return fail("unexpected end");
     char c = s[i];
     if (c == '{') {
       v.type = Value::Type::Object;
@@ -69,14 +69,14 @@ struct Parser {
         std::string k;
         if (!str(k)) return false;
         ws();
-        if (i >= s.size() || s[i] != ':') return fail("':' attendu");
+        if (i >= s.size() || s[i] != ':') return fail("':' expected");
         i++;
         v.obj.emplace_back(std::move(k), Value{});
         if (!value(v.obj.back().second)) return false;
         ws();
         if (i < s.size() && s[i] == ',') { i++; continue; }
         if (i < s.size() && s[i] == '}') { i++; return true; }
-        return fail("',' ou '}' attendu");
+        return fail("',' or '}' expected");
       }
     }
     if (c == '[') {
@@ -90,7 +90,7 @@ struct Parser {
         ws();
         if (i < s.size() && s[i] == ',') { i++; continue; }
         if (i < s.size() && s[i] == ']') { i++; return true; }
-        return fail("',' ou ']' attendu");
+        return fail("',' or ']' expected");
       }
     }
     if (c == '"') { v.type = Value::Type::String; return str(v.str); }
@@ -100,7 +100,7 @@ struct Parser {
     // number: strtod reads back exactly the shortest representation written by JSON.stringify
     size_t j = i;
     while (j < s.size() && (std::isdigit((unsigned char)s[j]) || s[j] == '-' || s[j] == '+' || s[j] == '.' || s[j] == 'e' || s[j] == 'E')) j++;
-    if (j == i) return fail("valeur inattendue");
+    if (j == i) return fail("unexpected value");
     v.type = Value::Type::Number;
     v.num = std::strtod(std::string(s.substr(i, j - i)).c_str(), nullptr);
     i = j;
@@ -133,10 +133,10 @@ Value parse(std::string_view text, std::string* err) {
   return v;
 }
 
-Value parseFile(const std::string& path, std::string* err) {
+Value parseFile(const std::filesystem::path& path, std::string* err) {
   std::ifstream f(path, std::ios::binary);
   if (!f) {
-    if (err) *err = "fichier introuvable : " + path;
+    if (err) *err = "file not found";
     return {};
   }
   std::stringstream ss;

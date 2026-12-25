@@ -1,5 +1,6 @@
-// Minimal JSON reader (data exported by tools/export-native.ts). No writing, no escaped unicode outside the BMP.
+// Minimal JSON reader. No writing, no escaped unicode outside the BMP.
 #pragma once
+#include <filesystem>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -16,7 +17,6 @@ struct Value {
   std::vector<Value> arr;
   std::vector<std::pair<std::string, Value>> obj;
 
-  bool isNull() const { return type == Type::Null; }
   bool isNumber() const { return type == Type::Number; }
   bool isArray() const { return type == Type::Array; }
   bool isObject() const { return type == Type::Object; }
@@ -34,6 +34,6 @@ struct Value {
 /** Parses a JSON text. On error, returns a null value and fills `err`. */
 Value parse(std::string_view text, std::string* err = nullptr);
 /** Reads and parses a file. */
-Value parseFile(const std::string& path, std::string* err = nullptr);
+Value parseFile(const std::filesystem::path& path, std::string* err = nullptr);
 
 }  // namespace grw::json

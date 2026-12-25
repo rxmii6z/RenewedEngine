@@ -1,6 +1,6 @@
 // Offline check of RenewedEngine (no game): a Sultan-like car accelerates from 0 under the game's thrust model,
 // with our gearbox in front of it; the synth renders the run to a WAV and the steps go to a CSV.
-//   RenewedEngineTest <data dir> <car>[:<exhaust part>] <out dir> [auto|manual|vanilla] [city]
+//   RenewedEngineTest <data dir> <car>[:<exhaust part>] <out dir> [full|city|idle|lift|limit|drive|pops]
 // The car model is the game's (cTransmission::CalculateDriveAcceleration + a drag that gives its top speed), only
 // to see the shift points, the revs and the synth's stability and cost; it is not GTA's whole physics.
 #include <windows.h>
@@ -80,15 +80,13 @@ void LogStdout(const char* fmt, ...) {
 
 int main(int argc, char** argv) {
   if (argc < 4) {
-    printf("usage: RenewedEngineTest <data dir> <car>[:<exhaust part>] <out dir> [auto|manual|vanilla] [city]\n"
+    printf("usage: RenewedEngineTest <data dir> <car>[:<exhaust part>] <out dir> [full|city|idle|lift|limit|drive|pops]\n"
            "  e.g. RenewedEngineTest data sultan:exh_a_s out\n");
     return 1;
   }
   grw::flushDenormals();  // as the audio thread
   // RE_STEEP: the exhaust waves' steepening, RE_JET: the tailpipe jet's level (1 = as set)
   if (getenv("RE_STEEP")) grw::EngineSynth::testSteep = atof(getenv("RE_STEEP"));
-  if (getenv("RE_OLD")) grw::EngineSynth::oldSound = true;  // RE_OLD: 0.3.0's sound, for comparison
-  if (getenv("RE_NOCYL")) grw::EngineSynth::drawnPuffs = true;  // RE_NOCYL: the drawn puffs, for comparison
   if (getenv("RE_JET")) grw::EngineSynth::testJet = atof(getenv("RE_JET"));
   if (getenv("RE_EDDY")) grw::EngineSynth::testEddy = atof(getenv("RE_EDDY"));  // the exhaust gas's turbulence (1 = as set)
   if (const char* c = getenv("RE_CAR")) {
@@ -97,16 +95,16 @@ int main(int argc, char** argv) {
       return 1;
     }
   }
-  // scenario: full (a full-throttle run, the default), city (part throttle), idle (idle, blips, idle)
-  std::string mode = argc > 4 ? argv[4] : "full";
-  if (mode == "auto") mode = "full";
-  const bool city = mode == "city" || (argc > 5 && std::string(argv[5]) == "city");
-  const bool popRun = mode == "pops";  // idle, a set of pops (energy x place) every 0.6 s
+  // full: through the gears, a lift, part throttle, a kickdown, brakes; city: part throttle; idle: idle, blips, idle;
+  // lift: full throttle, then a lift with light braking; limit: 4 s on the limiter, then a lift; drive: as with a
+  // keyboard, full gas, lifts, brakings; pops: idle, a set of pops (energy x place) every 0.6 s
+  const std::string mode = argc > 4 ? argv[4] : "full";
+  const bool city = mode == "city";
+  const bool popRun = mode == "pops";
   const bool idleRun = mode == "idle" || popRun;
   const bool liftRun = mode == "lift";
-  const bool driveRun = mode == "drive";  // as with a keyboard: full gas, lifts, brakings, full gas again in a high gear
-  const bool limitRun = mode == "limit";  // handbrake + full throttle: 4 s on the rev limiter, then a lift  // full throttle through the gears, then a lift with light braking (revs falling)
-  const std::string tag = city ? "city" : mode;
+  const bool driveRun = mode == "drive";
+  const bool limitRun = mode == "limit";
   const re::Catalog cat = re::LoadCatalog(argv[1], {}, {}, &LogStdout);
   std::string car = argv[2], part;
   if (const size_t c = car.find(':'); c != std::string::npos) part = car.substr(c + 1), car.resize(c);
@@ -135,8 +133,8 @@ int main(int argc, char** argv) {
   re::ApplyTransmission(gs, cat.boxes[size_t(prof)], *sp);
   printf("gearbox: %s, shifts %.2f / %.2f s, slip %.2f, stall %.0f rpm\n",
          re::BoxName(gs.kind), gs.upTime, gs.downTime, gs.slip, gs.stall);
-  printf("  style: up-shifts at %.0f-%.0f rpm, lock-up from gear %d, blip %d, %.0f rpm/s free at 4000 rpm (%.2f L, %.3f kg m2, hang %.1f)\n",
-         gs.upLight * gs.redline, gs.upFull * gs.redline, gs.lockupGear, int(gs.blip), gs.revDrop, gs.displacement, gs.inertia, gs.hang);
+  printf("  style: up-shifts at %.0f-%.0f rpm, lock-up from gear %d, blip %d (%.2f L, %.3f kg m2, hang %.1f)\n",
+         gs.upLight * gs.redline, gs.upFull * gs.redline, gs.lockupGear, int(gs.blip), gs.displacement, gs.inertia, gs.hang);
   gs.finalDrive = sp->finalDrive;
   for (const auto& p : sp->torqueCurve) gs.torque.push_back({p[0], p[1]});
   gs.turbo = sp->turbo;
@@ -158,8 +156,7 @@ int main(int argc, char** argv) {
   for (int g = 0; g <= kGears; g++) { game.maxV[g] = gg.maxV[g] * 50; game.up[g] = gg.up[g] * 50; }
   re::Gearbox box;
   box.setSpec(gs);
-  const bool limTop = !(argc > 6 && std::string(argv[6]) == "nolimtop");
-  const re::Calibration cal = box.calibrate(game, limTop, 0, getenv("RE_VANILLADRIVE") != nullptr);
+  const re::Calibration cal = box.calibrate(game, 0, getenv("RE_VANILLADRIVE") != nullptr);
   const int no = int(gs.ratios.size());
   printf("%s, gearbox %s: final drive %.2f x %.3f = %.2f, limiter in top gear at %.0f km/h, push scale %.3f\n",
          sp->id.c_str(), mode.c_str(), sp->finalDrive, cal.fdScale, cal.finalDrive, cal.limiterKmh, cal.forceK);
@@ -173,11 +170,10 @@ int main(int argc, char** argv) {
   LARGE_INTEGER qf, q0, q1;
   QueryPerformanceFrequency(&qf);
   QueryPerformanceCounter(&q0);
-  grw::EngineSynth synth(*sp, sr, false, 1234);
+  grw::EngineSynth synth(*sp, sr, 1234);
   QueryPerformanceCounter(&q1);
   printf("synth init %.1f ms\n", double(q1.QuadPart - q0.QuadPart) * 1000 / double(qf.QuadPart));
   synth.logAfterfire = getenv("RE_AFLOG") != nullptr || popRun;  // RE_AFLOG: the pops (time, amplitude, zone) in a csv
-  synth.popLegacy = getenv("RE_POPLEGACY") != nullptr;           // the old pop sound
   if (getenv("RE_TURBOGAIN")) synth.turboTestK = atof(getenv("RE_TURBOGAIN"));  // the turbo's sound gain
   if (getenv("RE_TBMASK") && synth.turboModelTest()) {  // the turbo's sound components, one gain each
     double* k = synth.turboModelTest()->testK;
@@ -204,8 +200,7 @@ int main(int argc, char** argv) {
   synth.testMute = popRun && getenv("RE_POPONLY") != nullptr;     // only the pops
   synth.testTurboOnly = getenv("RE_TURBOONLY") != nullptr;          // only the turbo
   if (getenv("RE_WARM")) synth.setWarm(atof(getenv("RE_WARM")));  // RE_WARM=0: a cold start (air temperature), 1: hot
-  // what is heard (RE_VIEW): ext = the chase camera 6 m behind, 1.6 m up (default), in = the in-car mix,
-  // old = the synth's own mono mix as before the web render
+  // what is heard (RE_VIEW): ext = the chase camera 6 m behind, 1.6 m up (default), in = the in-car mix
   char viewBuf[16] = "ext";
   GetEnvironmentVariableA("RE_VIEW", viewBuf, sizeof(viewBuf));
   const std::string view = viewBuf[0] ? viewBuf : "ext";
@@ -219,7 +214,6 @@ int main(int argc, char** argv) {
   pose.back = {0, -1, 0};
   pose.lis = {0, -6.0, 2.1};
   pose.lisRight = {1, 0, 0};
-  pose.groundZ = 0;
   pose.src[0] = {0.45, -0.2, 2.2};   // exhaust, under the rear bumper on the right
   pose.src[1] = {0, 0.2, -1.8};      // intake
   pose.src[2] = {0, 0.1, -1.3};      // engine block
@@ -233,7 +227,7 @@ int main(int argc, char** argv) {
   const bool driveOnly = getenv("RE_DRIVEONLY") != nullptr;
   std::vector<float> wav;
   wav.reserve(size_t(total * sr));
-  std::string csvPath = std::string(argv[3]) + "\\" + fileId + "_" + tag + ".csv";
+  std::string csvPath = std::string(argv[3]) + "\\" + fileId + "_" + mode + ".csv";
   FILE* csv = nullptr;
   fopen_s(&csv, csvPath.c_str(), "w");
   if (csv) fprintf(csv, "t,kmh,gas,gear,gameGear,rpm,thrustMul,throttle,load,limiter,torque,boost,wheelRpm\n");
@@ -340,7 +334,7 @@ int main(int argc, char** argv) {
         } else synth.gearboxEvent("clunk", 0.15 + 0.2 * ped, d * 0.6);
       }
       P.rpm = o.rpm; P.throttle = o.throttle; P.load = o.load; P.gload = o.load; P.gear = o.synthGear;
-      P.outRev = o.outRev; P.limiter = o.limiter; P.speed = v * 50; P.turbo = o.turbo; P.ambient = 20;
+      P.outRev = o.outRev; P.limiter = o.limiter; P.speed = v * 50; P.ambient = 20;
       nextTick += tickDt;
     }
     if (driveOnly) { t += double(blk) / sr; continue; }  // RE_DRIVEONLY: no sound, only the csv
@@ -348,22 +342,16 @@ int main(int argc, char** argv) {
     if (!cInit) { C = P; cInit = true; }
     C.rpm += (P.rpm - C.rpm) * kP; C.throttle += (P.throttle - C.throttle) * kP; C.load += (P.load - C.load) * kP;
     C.outRev += (P.outRev - C.outRev) * kP; C.gload += (P.gload - C.gload) * kP;
-    C.gear = P.gear; C.limiter = P.limiter; C.speed = P.speed; C.turbo = P.turbo; C.ambient = airC;
+    C.gear = P.gear; C.limiter = P.limiter; C.speed = P.speed; C.ambient = airC;
     C.humidity = airRh; C.rain = airRain; C.airSpeed = std::fabs(C.speed + airWind);  // RE_AIR: the wind head-on
     float buf[blk * 2];
     const bool satNow = satLog && C.throttle > 0.95 && C.rpm > 0.4 * sp->redlineRpm;  // RE_SATLOG: at full gas only
     synth.sat = satNow ? &satP : nullptr;
     const auto st0 = mix.stats;
     QueryPerformanceCounter(&q0);
-    if (view == "old") {
-      C.interior = 0;
-      synth.process(buf, blk, C);
-      for (int k = blk; k-- > 0;) buf[2 * k] = buf[2 * k + 1] = float(buf[k] * volume);
-    } else {
-      mix.render(synth, C, pose, volume, buf, blk);
-    }
+    mix.render(synth, C, pose, volume, buf, blk);
     QueryPerformanceCounter(&q1);
-    if (satNow) { satRed += mix.stats.red - st0.red; satClip += mix.stats.clip - st0.clip; satM += mix.stats.m - st0.m; for (float x : buf) satOut += double(x) * x / 2; }
+    if (satNow) { satRed += mix.stats.red - st0.red; satClip += mix.stats.clip - st0.clip; satM += mix.stats.n - st0.n; for (float x : buf) satOut += double(x) * x / 2; }
     synthTime += double(q1.QuadPart - q0.QuadPart) / double(qf.QuadPart);
     for (float x : buf) {
       if (!std::isfinite(x)) bad = true;
@@ -386,12 +374,12 @@ int main(int argc, char** argv) {
       const auto e = synth.telemetry();
       printf("tel %5.1f s  %5.0f rpm thr %3.0f%% load %+4.0f%% map %.2f | lim %d cut %d %.2f ret %.2f flat %d lam %.2f mis %d pops %d "
              "unb %.2f fl %d hot %.0f cat %.0f probe %.0f man %.0f housing %.0f | iat %.0f cool %.0f oil %.0f fan %.2f egt %.0f mid %.0f wall %.0f tip %.0f | "
-             "tb %d %.0f rpm %.0f%% boost %+.2f/%.2f gate %.2f bov %.2f surge %.2f tin %.0f\n",
+             "tb %d %.0f rpm %.0f%% boost %+.2f/%.2f gate %.2f bov %.2f surge %.2f\n",
              t, e.rpm, e.throttle * 100, e.load * 100, e.manifoldBar, int(e.limiter), int(e.fuelCut), e.cutShare, e.retard,
              int(e.flatShift), e.lambda, e.misfires, e.pops, e.unburnt, int(e.flame), e.hottestC, e.th.catWallK - 273.15, e.th.probeK - 273.15, e.th.manWallK - 273.15, e.th.turbWallK - 273.15, e.th.iatC,
              e.th.coolantC, e.th.oilC, e.th.fan, e.th.egtK - 273.15, e.th.midK - 273.15, e.th.wallMidK - 273.15,
              e.th.tailK - 273.15, e.turbos, e.shaftRpm[0], e.shaftShare * 100, e.boostBar, e.boostTarget, e.gate, e.bov,
-             e.surge, e.turbineC);
+             e.surge);
     }
     if (tbLog && t >= tbNext) {
       const grw::Turbo* tb = synth.turboModel();
@@ -413,7 +401,7 @@ int main(int argc, char** argv) {
   }
   if (synth.logAfterfire) {
     int n[3] = {0, 0, 0};
-    FILE* af = fopen((std::string(argv[3]) + "\\" + fileId + "_" + tag + "_pops.csv").c_str(), "w");
+    FILE* af = fopen((std::string(argv[3]) + "\\" + fileId + "_" + mode + "_pops.csv").c_str(), "w");
     if (af) fprintf(af, "t,amp,zone,energy\n");
     for (const auto& e : synth.afLog) {
       n[e.amp > 0.3 ? 2 : e.amp > 0.1 ? 1 : 0]++;
@@ -422,7 +410,7 @@ int main(int argc, char** argv) {
     if (af) fclose(af);
     printf("pops: %d small (< 0.1), %d medium, %d big (> 0.3); flames out of the tip: %d\n", n[0], n[1], n[2], synth.flames());
   }
-  WriteWav(std::string(argv[3]) + "\\" + fileId + "_" + tag + "_" + view + ".wav", wav, sr, 2);
+  WriteWav(std::string(argv[3]) + "\\" + fileId + "_" + mode + "_" + view + ".wav", wav, sr, 2);
   printf("top %.1f km/h, %.1f s on the limiter in top gear; 0-100 km/h %.2f s; synth cost %.2f %% of a core (32-bit); peak %.2f, rms %.3f, %s\n", vMaxSeen * 180, limTopT, t100,
          100 * synthTime / total, peak, std::sqrt(sumsq / double(wav.size())), bad ? "NaN/Inf FOUND" : "finite");
   return bad ? 2 : 0;

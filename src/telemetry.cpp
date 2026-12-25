@@ -1,4 +1,4 @@
-// RenewedEngine: the telemetry panel (see telemetry.h). Drawn with CFont and CSprite2d::DrawRect (GTA SA 1.0 US).
+// the telemetry panel (see telemetry.h). Drawn with CFont and CSprite2d::DrawRect (GTA SA 1.0 US).
 #include "telemetry.h"
 
 #include <windows.h>

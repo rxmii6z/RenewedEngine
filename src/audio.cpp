@@ -180,7 +180,7 @@ DWORD WINAPI BuildThread(LPVOID) {
     const size_t id = size_t(p & ~kLight);
     const bool light = (p & kLight) != 0;
     // each copy its own seed: two cars of the same model do not sound exactly alike
-    auto s = std::make_unique<grw::EngineSynth>((*g_profiles)[id], light ? g_sr / 2.0 : double(g_sr), false, 1234u + unsigned(id) + 7919u * n);
+    auto s = std::make_unique<grw::EngineSynth>((*g_profiles)[id], light ? g_sr / 2.0 : double(g_sr), 1234u + unsigned(id) + 7919u * n);
     if (g_hooks.log) g_hooks.log("synth '%s'%s ready in %.0f ms", (*g_profiles)[id].id.c_str(), light ? " (light)" : "", (Now() - t0) * 1000);
     std::lock_guard<std::mutex> lk(g_bm);
     g_pending[p]--;
@@ -236,7 +236,6 @@ Pose Lerp(const Pose& a, const Pose& b, double t) {
   p.back = Lerp(a.back, b.back, t);
   p.lis = Lerp(a.lis, b.lis, t);
   p.lisRight = Lerp(a.lisRight, b.lisRight, t);
-  p.groundZ = Lerp(a.groundZ, b.groundZ, t);
   p.occl = Lerp(a.occl, b.occl, t);
   p.tunnel = Lerp(a.tunnel, b.tunnel, t);
   p.tunnelW = Lerp(a.tunnelW, b.tunnelW, t);
@@ -311,7 +310,7 @@ bool RenderVoice(Voice& R, float* out, int n, bool silent, std::map<int, int>& w
     return true;
   }
 
-  // parameters of this block: the last two physics steps interpolated, then smoothed like the demo (12 ms)
+  // parameters of this block: the last two physics steps interpolated, then smoothed (12 ms)
   grw::EngineParams T;
   T.rpm = Lerp(a.rpm, b.rpm, t);
   T.throttle = Lerp(a.throttle, b.throttle, t);
@@ -319,9 +318,7 @@ bool RenderVoice(Voice& R, float* out, int n, bool silent, std::map<int, int>& w
   T.outRev = Lerp(a.outRev, b.outRev, t);
   T.gload = T.load;
   T.gear = b.synthGear;
-  T.seq = false;
   T.limiter = b.limiter;
-  T.turbo = b.turbo >= 0 ? Lerp(a.turbo >= 0 ? a.turbo : b.turbo, b.turbo, t) : -1;  // our turbine: the push and the sound agree
   T.speed = std::fabs(Lerp(a.speed, b.speed, t));
   T.ambient = b.ambientC;
   T.humidity = b.humidity;
@@ -346,17 +343,14 @@ bool RenderVoice(Voice& R, float* out, int n, bool silent, std::map<int, int>& w
   C.outRev += (T.outRev - C.outRev) * kP;
   C.gload += (T.gload - C.gload) * kP;
   C.gear = T.gear;
-  C.seq = false;
   C.limiter = T.limiter;
-  C.turbo = T.turbo;
   C.speed = T.speed;
   C.ambient = T.ambient;
   C.humidity = T.humidity;
   C.rain = T.rain;
   C.airSpeed = T.airSpeed;
 
-  // a gear change, as the demo plays it: the synchro (a manual), the ignition cut and the dog teeth (sport automatic,
-  // the demo's sequential box), a soft clunk (torque converter)
+  // a gear change: the synchro (a manual), the ignition cut and the dog teeth (dual clutch), a soft clunk (torque converter)
   if (b.shiftCount != R.lastShift) {
     R.lastShift = b.shiftCount;
     const double d = b.shiftTime, ped = b.pedal;

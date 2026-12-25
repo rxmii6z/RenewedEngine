@@ -40,7 +40,7 @@ double Gearbox::torqueAt(double rpm) const {
   return c.back()[1];
 }
 
-// turbine speed and boost the turbo settles at for this rpm and pedal (same shape as the synth's own model)
+// the boost the turbo settles at for this rpm and pedal
 double Gearbox::steadyBoost(double rpm, double gas) const {
   if (!s_.turbo || gas <= 0) return 0;
   const double flow = std::min(1.2, rpm / s_.redline * (0.15 + 0.85 * gas));
@@ -61,7 +61,7 @@ double Gearbox::gameFactor(int g) const {
   return 1 + game_.k * x * x;
 }
 
-Calibration Gearbox::calibrate(const GameGears& game, bool limiterAtTop, double fdOverride, bool gamePush) {
+Calibration Gearbox::calibrate(const GameGears& game, double fdOverride, bool gamePush) {
   game_ = game;
   gamePush_ = gamePush;
   const int no = int(s_.ratios.size());
@@ -73,7 +73,7 @@ Calibration Gearbox::calibrate(const GameGears& game, bool limiterAtTop, double 
     scale = fdOverride;
   } else if (s_.real) {
     // real push: the speed where the engine's power meets the air, or the game's top speed if that comes first. Top gear
-    // reaches the limiter there (a weak engine: a little past its best revs). LimiterAtTopSpeed=0: the car's own gearing
+    // reaches the limiter there (a weak engine: a little past its best revs)
     double kw = 0;
     for (double r = s_.idle; r <= s_.redline; r += 50) kw = std::max(kw, torqueAt(r) * r * 2 * kPi / 60);
     // one engine serves several cars, and some of the game's are very heavy (a 63 kW saloon of 1.6 t, a 5.5 t van): at least
@@ -87,24 +87,13 @@ Calibration Gearbox::calibrate(const GameGears& game, bool limiterAtTop, double 
     double vt = 1;
     while (vt < 150 && P / vt > drag_ * vt * vt + kRolling) vt += 0.1;
     const double top = game.vmax > 1 ? std::min(0.98 * game.vmax, 1.03 * vt) : vt;
-    if (limiterAtTop) scale = (s_.limiter / (1 + s_.slip)) / rpmAt(no, top, fd0);
-  } else if (limiterAtTop && gamePush && game.vmax > 1) {
+    scale = (s_.limiter / (1 + s_.slip)) / rpmAt(no, top, fd0);
+  } else if (gamePush && game.vmax > 1) {
     // the game's push takes the car to its top speed: top gear there just under the redline, off the limiter
     scale = (0.96 * s_.redline / (1 + s_.slip)) / rpmAt(no, game.vmax, fd0);
-  } else if (limiterAtTop && game.vmax > 1) {
+  } else if (game.vmax > 1) {
     // top gear on the limiter (with the converter slip) at 98 % of the game's top speed
     scale = (s_.limiter / (1 + s_.slip)) / rpmAt(no, 0.98 * game.vmax, fd0);
-  } else {
-    // same full-throttle shift speeds as the game (geometric mean over the middle gears)
-    double acc = 0;
-    int cnt = 0;
-    for (int g = 2; g <= no - 1; g++) {
-      const int j = std::clamp(int(std::lround(1 + double(g - 1) * (game.n - 1) / std::max(1, no - 1))), 1, std::max(1, game.n - 1));
-      const double vOurs = upFull / rpmAt(g, 1.0, fd0);
-      if (game.up[j] > 1 && vOurs > 1) { acc += std::log(vOurs / game.up[j]); cnt++; }
-    }
-    if (cnt) scale = std::exp(acc / cnt);
-    else if (game.vmax > 1) scale = (upFull / rpmAt(no, game.vmax, fd0));
   }
   fd_ = fd0 * scale;
   forceK_ = 1;
@@ -168,11 +157,6 @@ double Gearbox::wheelRpm(int g, double v) const {
   return std::fabs(v) / s_.wheelRadius * ratio(g) * fd_ * 60.0 / (2 * kPi);
 }
 
-// Engine speed when the wheels drive it in gear g.
-//  - Converter: the engine and the wheels meet through the converter. Stopped, the engine sits a little below
-//    idle (the converter drags it: creep); at full throttle it climbs to the stall speed, then the wheels catch up and
-//    the slip shrinks to a few percent. The lock-up clutch (later automatics, top gears, light throttle) removes it.
-//  - Driver / dual clutch: a clutch that slips up to the launch rpm at a start, then locks.
 // rpm/s the free engine loses: friction (a modern engine's: 0.6 bar plus a rise with speed) and, throttle shut, the
 // pumping against the manifold's vacuum, over the flywheel; near idle the idle control catches it (a soft landing)
 double Gearbox::freeFall(double rpm, double thr) const {
@@ -195,6 +179,11 @@ double Gearbox::pull(int g, double torque) const {
   return torque * G * s_.efficiency / (1.04 * s_.mass + s_.inertia * G * G);
 }
 
+// Engine speed when the wheels drive it in gear g.
+//  - Converter: the engine and the wheels meet through the converter. Stopped, the engine sits a little below
+//    idle (the converter drags it: creep); at full throttle it climbs to the stall speed, then the wheels catch up and
+//    the slip shrinks to a few percent. The lock-up clutch (later automatics, top gears, light throttle) removes it.
+//  - Driver / dual clutch: a clutch that slips up to the launch rpm at a start, then locks.
 double Gearbox::coupled(int g, double v, double gas) const {
   const double rw = wheelRpm(g, v);
   if (s_.kind == BoxKind::Converter) {
@@ -425,10 +414,8 @@ const GearboxOut& Gearbox::step(const GearboxIn& in) {
     boost_ += (bT - boost_) * std::min(1.0, (bT > boost_ ? 6.0 : 10.0) * dt);
     const double B = 0.8 * s_.boostBar;
     tf = (1 + B * boost_) / (1 + B * steadyBoost(rpm_, gasAbs));
-    o_.turbo = turb_ * turb_;
     o_.boost = boost_;
   } else {
-    o_.turbo = -1;
     o_.boost = 0;
   }
   const double torqueFull = torqueAt(rpm_) * tf;  // full pedal, at this boost
@@ -475,7 +462,7 @@ const GearboxOut& Gearbox::step(const GearboxIn& in) {
     }
   }
 
-  // ---- what the synth hears: load = torque / max torque (as in the demo)
+  // ---- what the synth hears: load = torque / max torque
   double load;
   const bool clutchIn = shifting_ && shiftKind_ == 2 && a >= 0.2 && a < 0.7;
   if (clutchIn || (shifting_ && shiftKind_ == 1 && up && o_.flatShift <= 0 && a < 0.6)) {

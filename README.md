@@ -1,249 +1,115 @@
-# RenewedEngine
+<p align="center"><img src="docs/banner.jpg" width="820" alt="RenewedEngine: a tuned Elegy on the rev limiter, flames out of the exhaust"></p>
 
-**Every car in GTA San Andreas gets its own engine sound, simulated live instead of played from a loop.**
+<p align="center">
+  <b>Every car of GTA San Andreas gets its own engine sound, simulated live.</b><br>
+  <a href="https://github.com/rxmii6z/RenewedEngine/releases">Download</a> &middot;
+  <a href="CHANGELOG.md">Changelog</a> &middot;
+  <a href="docs/VEHICLES.md">Cars and engines</a> &middot;
+  <a href="https://github.com/rxmii6z/RenewedEngine/issues">Report a bug</a>
+</p>
 
-An ASI plugin for **GTA San Andreas PC 1.0 US**. Nothing is pre-recorded. Each cylinder is simulated and fires into the exhaust manifold,
-pressure waves run down the pipes, through the catalytic converter, the resonator and the muffler, and you hear what
-comes out of the tips. The intake, the turbo, the gears, the pops and the rev limiter come out of the same model.
-A carburetted muscle car burbles and cracks on the overrun, a turbo four whistles and goes *stu-tu-tu* when you lift,
-a diesel van clatters, and a superbike screams to 13 000 rpm.
+In San Andreas, dozens of cars share the same few engine loops.
 
-Every other part of the game is left as it was. The cars drive exactly as in the vanilla game, and missions, traffic AI,
-handling, horns, radio, tyres and crashes are not touched.
+RenewedEngine plays no recording at all. It simulates the engine while you drive: the cylinders fire, the pressure runs
+through the exhaust, and you hear what comes out of the tailpipe. The rest of the game stays the same.
 
----
+![A tuned Elegy on its rev limiter in Las Venturas, with the telemetry panel](docs/limiter.jpg)
 
-## For players
+*A tuned Elegy on its rev limiter. The panel shows what the mod simulates.*
 
-### What you get
+## What you get
 
-- **154 vehicles with their own engine.** Every car and bike of the game uses one of 38 engines written for GTA's
-  cars: a 60s big-block V8, a 90s cop-car V8, a rally turbo flat-four, a rotary, a V12 supercar, a farm diesel, a
-  two-stroke scooter, and more. Cars that share an engine still sound different, because each has its own exhaust
-  line, its own idle and its own gearing. The list is in [docs/VEHICLES.md](docs/VEHICLES.md).
-- **Exhaust tuning parts change the sound.** Transfender, Loco Low Co. and Wheel Arch Angels exhausts each have their
-  own pipes and muffler, so fitting one in a garage changes how the car sounds.
-- **Each car's gearbox, heard.** The sound follows that car's own gearbox:
-  - a lazy 3-speed automatic, or a 90s automatic with lock-up;
-  - a manual, shifted by a calm or a sporty driver;
-  - a truck's slow crash box, or a dual clutch.
+- **154 cars and bikes, 38 engines**: muscle V8s, a V12, a rotary, rally turbos, diesels, two-strokes... Cars with the
+  same engine still sound different: each has its own exhaust and gears.
+- **Tuning you can hear**: every exhaust from the garages has its own sound.
+- **Turbos** that spool up, whistle, flutter or go *pshh* when you lift.
+- **Pops, bangs and flames** from the exhaust.
+- **A real gearbox for each car**: lazy automatic, manual, truck or dual clutch. It shifts for you.
+- **Traffic too**: up to 12 cars around you, muffled behind buildings, echoing in tunnels.
+- **Heat and weather**: a cold engine, a hot day or the rain change the sound.
 
-  The gears are always shifted for you, so you drive as in the game. If you want the car itself to follow its engine
-  (torque, turbo lag, engine braking), turn on `[RealisticGearbox]` in the ini.
-- **A simulated turbo.** It spools up with the exhaust flow, and its whistle rises with the wheel's speed. When you
-  lift, it flutters (*stu-tu-tu*) or the blow-off valve opens (*pshhh*), depending on the car.
-- **Pops, bangs and flames.** Unburnt fuel on the overrun pops in the exhaust. A carburettor pops differently from a
-  90s injection system or a race ECU. A bang out of an open pipe or a decat tuning exhaust spits a flame.
-- **A flywheel for each engine.** Free revs fall by each engine's own friction over its own flywheel: an old luxury
-  car's slowly, a race engine's fast.
-- **Heat and weather.** The engine warms up, and its sound with it. The game's weather, hour, rain and wind set the
-  air it breathes and how it cools.
-- **Telemetry.** An optional panel shows what the engine simulates: revs, boost, temperatures, gearbox, weather.
-- **Each car's own rev limiter.** An old car's breaker cut goes *ra-ta-ta*, an injected car's fuel cut goes *brrrap*,
-  a sports car's ignition cut bangs, and a V12 just holds its revs. A diesel has no limiter: its governor tapers the
-  fuel off.
-- **Traffic too.** The 4 nearest cars driven by somebody else get the same engine sound, and 8 more within 150 m a
-  lighter version of it. They fade in and out with the distance.
-- **Walls and tunnels.** A car hidden by the scenery sounds muffled: behind a building, or in a tunnel under your
-  feet. In a tunnel or a covered car park, the engines echo off the concrete.
-- **Inside and outside.** In the bonnet or bumper view you hear the cabin: more intake, more mechanical noise. From
-  outside, the exhaust, the intake and the engine each come from their own place on the car.
+The cars drive exactly as in the original game. For something more realistic, turn on `[RealisticGearbox]`.
 
-### Requirements
+![An Infernus on the Gant Bridge](docs/infernus.jpg)
 
-- GTA San Andreas PC **1.0 US**. The plugin checks the exe and does nothing on any other version (the log says so).
-- An ASI loader, such as [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader) or the one that
-  comes with most mod packs.
-- Windows 10 or 11. The sound uses XAudio2 2.9, which ships with Windows.
+## Install
 
-### Install
+1. You need GTA San Andreas **1.0 US**, Windows 10 or 11, and an ASI loader, such as
+   [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader).
+2. Download the zip from the [releases](https://github.com/rxmii6z/RenewedEngine/releases).
+3. Extract its `scripts` folder next to `gta_sa.exe`.
 
-1. Download the latest release.
-2. Copy `RenewedEngine.asi`, `RenewedEngine.ini` and the `RenewedEngine` folder into the game's `scripts` folder.
-3. Start the game and get in a car.
+That's all. With another version of the game (Steam for example), the mod says so at startup and does nothing.
 
-To uninstall, delete those three.
+To uninstall, delete `RenewedEngine.asi`, `RenewedEngine.ini` and the `RenewedEngine` folder.
 
-### Settings
+## Settings
 
-The cars drive exactly as in the original game unless you turn on `[RealisticGearbox]`. If you delete a line of
-`RenewedEngine.ini`, that setting goes back to its default. The settings marked * are not in the file: add them if you
-need them.
+In `RenewedEngine.ini`:
 
 | Setting | Default | What it does |
 |---|---|---|
-| `Volume` | `0.6` | engine volume; the game's SFX slider applies on top |
-| `MuteVanillaEngine` | `1` | mutes the game's own engine sound on the cars that have a synthesized engine |
-| `CylinderModel` * | `1` | each engine is simulated cylinder by cylinder; `2` plays the sound of 0.3.0, `0` the simpler exhaust pulses of 0.2.0 |
-| `TunnelEcho` | `1` | in a tunnel or a covered car park, the engines echo off the walls |
-| `ExhaustFlames` | `1` | a flame out of the exhaust when it bangs at the tip or past the last muffler (open pipes, the decat tuning lines) |
-| `Telemetry` | `0` | `1` shows a panel of what the engine simulates while you drive: revs, manifold pressure, fuel and ignition cuts, lambda, misfires and pops, intake, water and oil temperatures, exhaust gas and wall temperatures, catalytic converter, turbo (shaft speed, boost, wastegate, relief valve, surge) and the gearbox. `TelemetryKey` * hides or shows it (default `118` = F7), `TelemetryScale` * sets its size |
-| `[RealisticGearbox] Enabled` | `0` | `1` = your car is pushed by its own engine (torque, turbo lag, gears, weight) instead of the game's acceleration; the driving changes. `Power` scales it, `EngineBraking` holds the car back off the gas |
-| `[Traffic] Enabled`, `Cars`, `Distance` *, `Volume` | `1`, `4`, `150`, `1.0` | the traffic cars that get the synthesized sound: how many in full (8 more, further away, get a lighter version), within how many metres, and how loud |
-| `[Traffic] OccludeGameSounds` * | `1` | a car hidden by the scenery is muffled, its horn and siren too |
-| `[Vehicles]` | | give a car another engine (`sultan=v8-muscle`), or `off` to keep the game's sound for it |
+| `Volume` | `0.6` | engine volume |
+| `MuteVanillaEngine` | `1` | mutes the game's own engine sound |
+| `TunnelEcho` | `1` | echo in tunnels |
+| `ExhaustFlames` | `1` | flames when the exhaust bangs |
+| `Telemetry` | `0` | `1` = the panel of the pictures |
+| `[RealisticGearbox] Enabled` | `0` | `1` = the car is pushed by its simulated engine: the driving changes |
+| `[RealisticGearbox] Power`, `EngineBraking` | `1.0`, `1` | its power, and whether the engine slows the car |
+| `[Traffic] Enabled`, `Cars`, `Volume` | `1`, `4`, `1.0` | the traffic: on or off, how many cars near you (8 more further away), how loud |
+| `[Vehicles]` | | another engine for a car (`sultan=v8-muscle`), or `off` to keep the game's sound |
 
-### Compatibility
+## Telemetry
 
-- **Renewed120** (high frame rate): compatible. Everything runs on the physics step or on the audio thread, never
-  per frame.
-- **SilentPatch, Widescreen Fix, Limit Adjuster, CheatMenu, GInputSA, SkyGFX**: no known conflict.
-- **Handling mods**: supported. The gearing is fitted to the handling it finds (number of gears, top speed).
-- **Other audio mods** that hook `CAESound::CalculateVolume`: RenewedEngine chains the hook.
-- **Vehicle replacement mods**: the engine follows the model id, so a replaced Sultan gets the Sultan's engine. Give
-  it another one in `[Vehicles]`.
+Set `Telemetry=1` in the ini to see inside the engine while you drive: revs, boost, fuel, temperatures, gearbox,
+weather. **F7** hides or shows the panel.
 
-### Performance
+![A Savanna in Grove Street](docs/savanna.jpg)
 
-The engine is simulated on its own audio thread, so it does not lower the frame rate.
+![A Monster on the desert airstrip](docs/monster.jpg)
 
-- **Your car:** 4 to 8 % of one CPU core.
-- **Traffic:** each traffic car costs about 5 % of a core. When the audio thread is busy, fewer traffic cars are voiced.
-- **Getting into a car:** the first time, its exhaust lines are calibrated in the background in 0.1 to 0.2 s.
+## Works with
 
-### Troubleshooting
+Tried together in the game: **Renewed120**, **SilentPatch**, **Widescreen Fix**, **III.VC.SA.LimitAdjuster**,
+**SkyGFX**, **GInput** and **CheatMenu**.
 
-- **No sound change at all:** check that the game is 1.0 US and that an ASI loader is installed. With `Log=1` (the
-  default), `RenewedEngine.log` appears next to the ini and says what the plugin found.
-- **A car sounds wrong, or too quiet / too loud next to the others:** open an issue with its name, and attach
-  `RenewedEngine.log` if you can.
-- **You prefer the game's sound on one car:** add `name=off` under `[Vehicles]`, for example `kart=off`.
+- **Handling mods**: the gears are fitted to the handling the mod finds.
+- **Car replacement mods**: a car that replaces the Sultan gets the Sultan's engine. Choose another in `[Vehicles]`.
 
----
+The sound is made on its own thread: 4 to 8 % of one CPU core for your car, about 5 % for each car near you.
 
-## For developers
+## How it works
 
-### How it works, in short
+<details>
+<summary>The technical part</summary>
 
-```
-game thread                                  audio thread (XAudio2, 48 kHz)
------------                                  ------------------------------
-drive hook (speed, pedal, gear)              synth: cylinders -> manifold -> pipes -> muffler
-  -> gearbox (revs, throttle, load)                 + intake, turbo, gears, afterfire, limiter
-  -> car matrix, camera, occlusion, tunnel   render: placement on the car, cabin mix,
-  -> EngineFrame  ------------------------>          occlusion, tunnel reflections, reverb
-sound volume hook (mutes the game's engine,
-  muffles the hidden cars)
-```
+- **Cylinders**: each one has its volume, pressure, valves and burn, followed at every sample.
+- **Pipes**: the waves travel through the manifold, the turbine or the catalytic converter, the muffler and the tail pipe.
+- **Turbo**: a compressor map, a wastegate, a relief valve and surge. The flutter is the surge itself.
+- **Afterfire**: unburnt fuel is carried down the line, and pops where it is hot enough.
+- **Gearbox**: turns the game's speed and pedal into revs, with that car's clutch or converter.
+- **Render**: the exhaust, the intake and the engine are heard from their own place on the car.
 
-- **The game thread** only reads a few values per physics step (speed, pedal, gear, the car's matrix and the
-  camera), runs the gearbox and pushes a small frame. It never waits for the audio.
-- **The gearbox** (`src/gearbox.cpp`) turns the game's speed and pedal into the revs, the throttle and the load of
-  that car's own transmission: converter slip and lock-up, clutch, shift times, blips, flat shifts. With
-  `[RealisticGearbox]` it also gives the car its push.
-- **The synth** (`src/synth`) is a physical engine model. Each cylinder (or rotor face) has its own volume, gas, burn and
-  valves or ports. A waveguide network carries what leaves it through the manifold and the exhaust line. A thermal
-  model sets the gas temperature and so the speed of sound in the pipes. On top of that run the intake, a mechanical
-  turbo model (compressor map, surge, wastegate, blow-off valve), the afterfire (unburnt fuel carried cell by cell down
-  the line) and the rev limiter.
-- **The render** (`src/render.cpp`) places the exhaust, the intake and the engine block on the car model, makes the
-  cabin mix for the in-car view, and adds occlusion, the tunnel's reflections and a small reverb.
+The game only reads a few values per physics step, whatever the frame rate, and never waits for the sound.
 
-The full description, with every game address used, is in [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md).
+- [How it works, in full](docs/HOW_IT_WORKS.md), with the game addresses used
+- [For developers](docs/DEVELOPERS.md): source, build, test tool, more settings
+- [Make or change an engine](docs/AI_ENGINE_GUIDE.md) and the [data format](docs/DATA_FORMAT.md): engines are data, not code
+- [Engines](docs/ENGINES.md), [exhausts](docs/EXHAUSTS.md), [vehicles](docs/VEHICLES.md), [roadmap](docs/ROADMAP.md)
 
-### Source layout
+</details>
 
-| Path | What it is |
-|---|---|
-| `src/main.cpp` | the ASI: hooks, the player's car, traffic selection, occlusion and tunnel probes, the ini |
-| `src/gearbox.*` | each car's transmission, fitted to the game's handling |
-| `src/catalog.*` | loads `engines.json`, `exhausts.json` and `vehicles.json` and merges them into one spec per car and exhaust part |
-| `src/audio.*` | the XAudio2 thread, voices, synth pool and background calibration |
-| `src/render.*` | placement, cabin mix, occlusion, tunnel, reverb, limiter |
-| `src/synth/` | the engine synth (`engine_synth.cpp`), the turbo (`turbo.cpp`), the car spec and a small JSON reader |
-| `tests/offline.cpp` | `RenewedEngineTest`: renders a car offline to WAV + CSV, no game needed |
-| `data/` | the engines, exhaust lines, vehicles, and the default ini |
-| `tools/vehicle_table.py` | rebuilds the vehicle table of `docs/VEHICLES.md` from the game's data files |
+## Problems?
 
-### Build
+**No new sound, and there is no `RenewedEngine.log`**: the ASI loader is missing, or does not read the folder where you
+put the mod.
 
-Visual Studio 2022 (C++20), **32-bit**, because the game is 32-bit:
+**No new sound, but there is a log**: the `RenewedEngine` folder must be next to `RenewedEngine.asi`.
 
-```
-cmake -S . -B build -A Win32
-cmake --build build --config Release
-```
+**A car sounds wrong**: [open an issue](https://github.com/rxmii6z/RenewedEngine/issues) with its name and your
+`RenewedEngine.log`. You can also give it back the game's sound: `kart=off` under `[Vehicles]`.
 
-`build/Release/RenewedEngine.asi` is the plugin. The C runtime is linked statically, so no redistributable is needed.
-To install a build, copy the asi into the game's `scripts` folder and `data/*.json` into `scripts/RenewedEngine/`.
+## License
 
-### Offline test tool
-
-`RenewedEngineTest` drives a car through a scenario, with the game's thrust model and the gearbox, and writes the
-sound (`<car>_<exhaust part>_<scenario>_<view>.wav`) and the steps (`.csv`):
-
-```
-RenewedEngineTest <data dir> <car>[:<exhaust part>] <out dir> [scenario]
-RenewedEngineTest data sultan:exh_a_s out full
-```
-
-| Scenario | What it does |
-|---|---|
-| `full` (default) | free revs, launch, full throttle through the gears, lift, part throttle, kickdown, brake |
-| `city` | part-throttle driving: away, cruise, kickdown, lift, brake |
-| `drive` | as with a keyboard: full gas, lifts, brakings, full gas again in a high gear |
-| `idle` | idle with two blips in neutral |
-| `pops` | idle with a set of afterfire pops of growing energy |
-| `lift` | full throttle, then a lift with light braking down to idle (turbo flutter, blow-off) |
-| `limit` | 4 s on the rev limiter with the handbrake on |
-
-Environment variables:
-- `RE_VIEW=in` renders the cabin mix instead of the chase camera.
-- `RE_CAR=gears,top speed,acceleration,k` sets the handling of another car.
-- `RE_TUNNEL=<metres to the walls>` puts the car in a tunnel.
-- `RE_VANILLADRIVE=1` uses the game's thrust.
-- `RE_REAL=<kg>,<air drag of handling.cfg>,<grip m/s2>[,<slope m/s2>]` drives with `[RealisticGearbox]`.
-- `RE_DRIVEONLY=1` writes the driving csv only, without the sound (fast).
-- `RE_EDDY=<k>` sets the exhaust gas's turbulence (1 = as set, 0 = off).
-- `RE_TBLOG=1` logs the turbo to a CSV.
-- `RE_TURBOONLY=1` renders the turbo alone.
-- `RE_TELLOG=1` prints the telemetry panel's values every 0.5 s (`RE_TELLOG=0.1`: every 0.1 s).
-- `RE_STEEP=<k>` and `RE_JET=<k>` set the exhaust waves' steepening (0.3) and the tailpipe jet's gain (1); 0 = off.
-- `RE_NOCYL=1` plays the drawn pulses instead of the simulated cylinders; `RE_CYLLOG=1` prints the cylinders' pressures.
-- `RE_AIR=<air C>,<humidity 0..1>,<rain 0..1>,<head wind m/s>` sets the weather.
-- `RE_WARM=0` starts with a cold engine and a cold line (`1`: hot, the default).
-- `RE_AFLOG=1` logs the pops to a CSV.
-
-### Adding or changing an engine
-
-The engines, exhaust lines and cars are data, not code:
-- **`data/engines.json`:** one entry per engine. It holds the cylinders and their layout, the rev range, the torque
-  curve, the gears, the turbo hardware, the fuel system and the limiter type.
-- **`data/exhausts.json`:** the exhaust lines, pipe by pipe.
-- **`data/vehicles.json`:** each game model's engine, its own tuning, its transmission, and which tuning part selects
-  which exhaust line.
-
-Every field is described in [docs/DATA_FORMAT.md](docs/DATA_FORMAT.md), and where each engine's numbers come from is
-in [docs/ENGINES.md](docs/ENGINES.md). [docs/AI_ENGINE_GUIDE.md](docs/AI_ENGINE_GUIDE.md) walks through making one,
-with typical values and the offline checks; point an AI agent at it. Render the car with `RenewedEngineTest` before trying it in game.
-
-### Documentation
-
-- [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md): the synth, the gearbox, the render, the game hooks and addresses
-- [docs/DATA_FORMAT.md](docs/DATA_FORMAT.md): the JSON files, field by field
-- [docs/AI_ENGINE_GUIDE.md](docs/AI_ENGINE_GUIDE.md): how to make an engine, step by step (written for AI agents, useful to anyone)
-- [docs/ENGINES.md](docs/ENGINES.md): the engines and the basis of their numbers
-- [docs/EXHAUSTS.md](docs/EXHAUSTS.md): the exhaust lines and the tuning parts that select them
-- [docs/VEHICLES.md](docs/VEHICLES.md): every vehicle of the game, its engine and its state
-- [CHANGELOG.md](CHANGELOG.md): what changed in each release
-- [docs/ROADMAP.md](docs/ROADMAP.md): history, what is done and what is left
-
-### Contributing
-
-Issues and pull requests are welcome. For a sound report, give:
-- the car and its exhaust part;
-- what you did (idle, full throttle, lift, limiter);
-- what you expected;
-- if you can, a recording of the real thing.
-
-For code, keep the game thread light: nothing on it may wait on the audio.
-
-### Credits
-
-The engine synth in `src/synth` is the author's own physical engine model, taken from their driving simulator. Its
-mix (`src/render.cpp`) is ported from the same simulator's web audio render. Everything else was written for this
-plugin. No code from other GTA mods is used.
-
-### License
-
-GNU General Public License v3.0: see [LICENSE](LICENSE).
+GPL-3.0: you can reuse and modify this code, but derived work must stay open source under the same license. See
+[LICENSE](LICENSE). No code from other GTA mods is used, and no game files are included.

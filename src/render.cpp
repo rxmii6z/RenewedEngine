@@ -1,4 +1,3 @@
-// Port of the driving simulator's web audio render (CarAudioRender, carAudio.ts): same constants, same order.
 #include "render.h"
 
 #include <grw/engine_synth.h>
@@ -15,7 +14,7 @@ constexpr double kPi = 3.14159265358979323846;
 constexpr double kDirectGain = 3.0 / 3.5;
 const double kDirectCut = 18000 * std::exp(-3.5 / 350) * 0.65;
 constexpr double kPan = 0.70710678;
-// limiter (WebAudio DynamicsCompressor: -4 dB, 4 dB knee, 10:1, 2 ms / 200 ms) and make-up
+// limiter (-4 dB, 4 dB knee, 10:1, 2 ms / 200 ms) and make-up
 constexpr double kThr = -4, kKnee = 4, kRatio = 10;
 double CurveDb(double x) {
   if (x < kThr - kKnee / 2) return x;
@@ -29,6 +28,7 @@ constexpr int kFdnLen[4] = {1693, 2251, 2903, 3491};
 constexpr int kEr = 1 << 13;  // the first reflections' line (170 ms at 48 kHz)
 // the tunnel: reverb send and decay (s), the first reflections' level, the cabin's share in the tunnel and what of
 // the tunnel comes back in through the glass
+constexpr double kOpenSend = 0.008, kOpenRt = 0.5;  // the open air: reverb send and decay (s)
 constexpr double kTunnelSend = 0.35, kTunnelRt = 1.6, kTunnelEr = 0.7, kTunnelCabin = 1.0, kTunnelInCar = 0.6;
 constexpr double kLn10 = 2.302585092994046;
 // exterior, the game's way (see computeGeo)
@@ -38,10 +38,9 @@ constexpr double kNearGain = 1.6;     // closer than that, up to +4 dB
 // intake level outside: x2.5 as the synth lifts it in the car (1 + 1.5 x interior), up to x4 with the throttle open
 // (closed, the trickle of air through the throttle is a breath, not the engine)
 constexpr double kIntakeExt = 2.5, kIntakeExtOpen = 4;
-// The engine block outside: in game (2026-12-15) only the exhaust was heard. A real engine also radiates its
-// combustion through the block and the bonnet (structure-borne: the mid band of what the exhaust carries), on top of
-// its mechanical noise.
-constexpr double kBody = 0.4, kMechExt = 1, kBodyLo = 300, kBodyHi = 2500;  // Hz
+// The engine block outside: a real engine also radiates its combustion through the block and the bonnet (the mid band
+// of what the exhaust carries), on top of its mechanical noise.
+constexpr double kBody = 0.4, kBodyLo = 300, kBodyHi = 2500;  // Hz
 constexpr float kExtTrim = 0.75f;  // the block and intake add ~2.5 dB: the car stays as loud as before outside
 constexpr double kFixedDelay = 32;    // samples: room for the interaural delay only
 
@@ -99,7 +98,7 @@ CarRender::CarRender(double sampleRate) : sr_(sampleRate) {
 
 void CarRender::reset() {
   havePose_ = false;
-  for (int i = 0; i < kN; i++) {
+  for (int i = 0; i < kSrc; i++) {
     g_.gl[i] = g_.gr[i] = 0.7;
     g_.lp[i] = 1;
     sGl_[i] = sGr_[i] = 0.7;
@@ -121,7 +120,7 @@ void CarRender::reset() {
   directLp_.x1 = directLp_.x2 = directLp_.y1 = directLp_.y2 = 0;
 }
 
-// geometry of the exterior sound (the demo's computeGeo, without its ray-traced echoes and terrain occlusion)
+// geometry of the exterior sound
 void CarRender::computeGeo(const Pose& ps) {
   const double SR = sr_;
   // a cut (camera change, teleport): the delays jump, the sound fades back in
@@ -133,10 +132,8 @@ void CarRender::computeGeo(const Pose& ps) {
   const V3 L = ps.lis;
   auto toWorldDir = [&](V3 o) { return Add(Add(Mul(ps.right, o.x), Mul(ps.up, o.y)), Mul(ps.back, o.z)); };
   const V3 back = ps.back, inAx = toWorldDir(ps.inAxis);
-  // In game (first try, 2026-12-14) the demo's exterior render sounded unnatural: the Doppler of the delay lines, the
-  // comb of the ground reflection, and an intake ~37 dB under the exhaust behind the car. Here, as the game places its
-  // own sounds: one distance for the whole car (1/r past the chase camera), no delay change, no reflection; each source
-  // keeps its side (pan) and a mild directivity, and the intake (+ turbo, throttle hiss) is lifted as in the car.
+  // As the game places its own sounds: one distance for the whole car (1/r past the chase camera), no delay change, no
+  // reflection. Each source keeps its side (pan) and a mild directivity; the intake (+ turbo, throttle hiss) is lifted
   double dg = 1, df = 20000;
   auto directivity = [&](int s, V3 d) {
     if (s == 0) { const double c = Dot(d, back); dg = 0.85 + 0.15 * c; df = 5000 * std::pow(3.6, (1 + c) / 2); }
@@ -146,7 +143,7 @@ void CarRender::computeGeo(const Pose& ps) {
   auto pan = [&](V3 a, int i) {
     const double x = std::clamp(Dot(a, ps.lisRight), -1.0, 1.0);
     const double th = ((0.8 * x + 1) * kPi) / 4;
-    g_.gl[i] = std::cos(th) * 1.41421356;  // 1 in the middle, as the mod had it (the demo: 0.7)
+    g_.gl[i] = std::cos(th) * 1.41421356;  // 1 in the middle
     g_.gr[i] = std::sin(th) * 1.41421356;
     g_.itd[i] = 0.0004 * x * SR;
   };
@@ -159,18 +156,14 @@ void CarRender::computeGeo(const Pose& ps) {
   const double gOcc = 1 - 0.85 * oc, fOcc = 20000 * std::pow(350.0 / 20000, oc);
   for (int s = 0; s < kSrc; s++) {
     const V3 P = Add(ps.car, toWorldDir(ps.src[s]));
-    const int i = s * kTaps;
     const V3 v = Sub(P, L);
     const double r = std::max(0.05, Len(v));
     directivity(s, Mul(Sub(L, P), 1 / r));
-    g_.gain[i] = gDist * dg * gOcc;
-    g_.lp[i] = lpk(std::min(std::min(FcAir(r0), df), fOcc));
-    pan(Mul(v, 1 / r), i);
-    g_.jump[i] = g_.jump[i] || cut;
+    g_.gain[s] = gDist * dg * gOcc;
+    g_.lp[s] = lpk(std::min(std::min(FcAir(r0), df), fOcc));
+    pan(Mul(v, 1 / r), s);
+    g_.jump[s] = g_.jump[s] || cut;
   }
-  g_.rev = 0.008;  // the demo's open-air send (no enclosure known here)
-  g_.agc = 1;      // no "TV microphone": a far car is as quiet as in the game
-  g_.revT = 0.5;
 }
 
 // the paths, one at a time over the whole block, both ears together (SSE2; read at least one sample behind)
@@ -282,7 +275,7 @@ void CarRender::render(grw::EngineSynth& eng, grw::EngineParams& P, const Pose& 
   const bool reverb = spat || tunnel_ > 0;
   const double kBlk = 1 - std::exp(-n / (0.03 * SR));
   if (reverb) {
-    const double rv = (spat ? g_.rev : 0.008) + kTunnelSend * tunnel_, rt = (spat ? g_.revT : 0.5) + (kTunnelRt - 0.5) * tunnel_;
+    const double rv = kOpenSend + kTunnelSend * tunnel_, rt = kOpenRt + (kTunnelRt - kOpenRt) * tunnel_;
     revSend_ += (rv - revSend_) * kBlk;
     for (int j = 0; j < 4; j++) {
       const double tg = std::pow(10, (-3.0 * kFdnLen[j]) / (std::max(0.2, rt) * SR));
@@ -290,7 +283,7 @@ void CarRender::render(grw::EngineSynth& eng, grw::EngineParams& P, const Pose& 
     }
   }
   if (spat) {
-    for (int i = 0; i < kN; i++) {
+    for (int i = 0; i < kSrc; i++) {
       if (g_.jump[i]) {
         // camera change: the sound fades back in
         sG_[i] = 0;
@@ -308,11 +301,9 @@ void CarRender::render(grw::EngineSynth& eng, grw::EngineParams& P, const Pose& 
       rOn_[i] = S0 > 1e-5 || ng > 1e-5;
       sG_[i] = ng; sGl_[i] = ngl; sGr_[i] = ngr; sLp_[i] = nlp; sItd_[i] = nitd;
     }
-    agcB0_ = agc_;
-    agc_ += (g_.agc - agc_) * (1 - std::exp(-n / (1.2 * SR)));
   }
   const int wp0 = wp_;
-  const double body = eng.onPipes() ? 0 : bodyK_;  // (the bench's mix has its own block)
+  const double body = eng.onPipes() ? 0 : bodyK_;  // (the pipes' own mix has its block)
   // detonations sound for as long as something is left of them in the lines and the filters
   popLeft_ = std::max(0, popLeft_ - n);
   for (int i = 0; i < n; i++) if (std::fabs(bEx_[i]) > 1e-7f || std::fabs(bIn_[i]) > 1e-7f) { popLeft_ = kLine + int(0.05 * SR); break; }
@@ -339,7 +330,7 @@ void CarRender::render(grw::EngineSynth& eng, grw::EngineParams& P, const Pose& 
     line_[1][w2] = in_[i] * 0.9f * kExtTrim; line_[1][w2 + 1] = bIn_[i] * kExtTrim;
     bodyLp_ += (ex_[i] - bodyLp_) * bodyA_[0];
     bodyHp_ += (bodyLp_ - bodyHp_) * bodyA_[1];
-    line_[2][w2] = float((mech_[i] * kMechExt + (bodyLp_ - bodyHp_) * body) * 0.9) * kExtTrim; line_[2][w2 + 1] = 0;
+    line_[2][w2] = float((mech_[i] + (bodyLp_ - bodyHp_) * body) * 0.9) * kExtTrim; line_[2][w2 + 1] = 0;
     bufIn_[i] = inL;
     bufExt_[i] = ext_;
   }
@@ -383,20 +374,15 @@ void CarRender::render(grw::EngineSynth& eng, grw::EngineParams& P, const Pose& 
       fR = (f1 - f3) * 0.7 + eR;
     }
     if (spat) {
-      double pL = bufPL_[i] + fL, pR = bufPR_[i] + fR, bL = bufBL_[i], bR = bufBR_[i];
+      double pL = bufPL_[i] + fL, pR = bufPR_[i] + fR;
       // linked stereo limiter, then the detonations on top
-      const double agc = agcB0_ + ((agc_ - agcB0_) * i) / n;
-      pL *= vol * agc;
-      pR *= vol * agc;
-      // the "TV microphone" gain lifts the detonations only half as much
-      const double sa = std::sqrt(agc);
-      bL *= sa;
-      bR *= sa;
+      pL *= vol;
+      pR *= vol;
       const double red = Reduction(std::max(std::fabs(pL), std::fabs(pR)));
       envX_ = red > envX_ ? red + (envX_ - red) * atk : red + (envX_ - red) * relX;
       const double gk = GainDb(envX_) * kMakeup;
       stats.red += envX_;
-      const double pbL = bL * vol * kPopEx, pbR = bR * vol * kPopEx;
+      const double pbL = bufBL_[i] * vol * kPopEx, pbR = bufBR_[i] * vol * kPopEx;
       const double ap = std::max(std::fabs(pbL), std::fabs(pbR));
       popEnvX_ = ap > popEnvX_ ? ap : popEnvX_ * popRel;
       const double duck = 1 / (1 + 1.2 * popEnvX_);
@@ -410,7 +396,6 @@ void CarRender::render(grw::EngineSynth& eng, grw::EngineParams& P, const Pose& 
       oL += cabL_ * vol * (1 - ext) * kTunnelInCar;
       oR += cabR_ * vol * (1 - ext) * kTunnelInCar;
     }
-    stats.m++;
     stats.clip += std::fabs(oL) > 0.7;
     out[i * 2] = float(Clip(oL));
     out[i * 2 + 1] = float(Clip(oR));

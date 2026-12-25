@@ -1,6 +1,7 @@
 // The engine catalog: data/engines.json + data/exhausts.json + data/vehicles.json, put together into one synth
 // profile per (engine, exhaust line) actually used. See docs/DATA_FORMAT.md.
 #pragma once
+#include <filesystem>
 #include <map>
 #include <string>
 #include <vector>
@@ -38,14 +39,14 @@ struct Catalog {
   std::vector<grw::CarSpec> profiles;
   std::vector<Transmission> boxes;  // one per profile
   std::map<std::string, CatalogVehicle> vehicles;  // only the cars whose engine exists
-  int engines = 0, exhausts = 0, planned = 0;      // planned: cars waiting for their engine
+  int engines = 0, exhausts = 0;
 };
 
 using CatalogLog = void (*)(const char* fmt, ...);
 
 /** Reads the three files of `dir`. `engineOverride` (car -> engine id, or "off") comes from the ini; `mountable`
  *  (car -> its tuning parts, data/carmods.dat) keeps only the exhaust parts a car can get (a car not in it: all). */
-Catalog LoadCatalog(const std::string& dir, const std::map<std::string, std::string>& engineOverride,
+Catalog LoadCatalog(const std::filesystem::path& dir, const std::map<std::string, std::string>& engineOverride,
                     const std::map<std::string, std::vector<std::string>>& mountable, CatalogLog log);
 
 /** the gearbox's behaviour from the car's transmission */

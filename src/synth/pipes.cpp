@@ -114,7 +114,7 @@ void PipeEngine::init(const PipeSpec& sp, double sr, uint32_t seed) {
   tEO_ = 180 - e.cam[0][2];
   const size_t n = size_t(n_);
   p_.assign(n, P0); V_.assign(n, Vc_); m_.assign(n, 0); fb_.assign(n, 0); mf_.assign(n, 0); th_.assign(n, 0); back_.assign(n, 0);
-  bS_.assign(n, 0); bD_.assign(n, 50); bX_.assign(n, 0); Q_.assign(n, 0); pA_.assign(n, 0); fuel_.assign(n, 1); heat_.assign(n, 1);
+  bS_.assign(n, 0); bD_.assign(n, 50); bX_.assign(n, 0); Q_.assign(n, 0); pA_.assign(n, 0); heat_.assign(n, 1);
   burning_.assign(n, 0); lit_.assign(n, 1);
   Vp_ = std::max(0.0015, Vd_ * 0.7);
   At_ = std::max(0.0018, Vd_ * 1.25) * (e.turbo ? 0.8 : 1);
@@ -170,25 +170,23 @@ void PipeEngine::temps() {
   for (auto& x : cha_) x.set(c(0.6 * ctl_.midK + 0.4 * ctl_.tailK), fs_);
   for (auto& x : chb_) x.set(c(0.4 * ctl_.midK + 0.6 * ctl_.tailK), fs_);
   for (auto& x : tail_) x.set(c(ctl_.tailK), fs_);
-  exT0_ = t;
 }
 
 // the control unit: every 32 samples
 void PipeEngine::block() {
   const PipeSpec& e = s_;
   const double dt = 32 * dt_ / k48_, rpm = ctl_.rpm, g = clampd(ctl_.gas, 0, 1);
-  const double fr = 0.62 + (e.diesel ? 0.35 : 0) + rpm * 9e-5 + rpm * rpm * 1.15e-8;  // its friction (bar)
+  const double fr = 0.62 + rpm * 9e-5 + rpm * rpm * 1.15e-8;  // its friction (bar)
   const bool near = g < 0.03 && rpm < e.idle * 1.5;
   // the idle's air: as much as this engine needs to turn over on its own (a wild cam needs more)
   if (near && tqMean_ != 0) {
     const double err = clampd(fr - tqMean_ / (Vd_ * 1e5 / (4 * kPi)), -1, 1);
-    isum_ = e.diesel ? clampd(isum_ + err * dt * 0.25, -0.1, 0.4) : clampd(isum_ + err * dt * 0.02, -0.0055, 0.03);
+    isum_ = clampd(isum_ + err * dt * 0.02, -0.0055, 0.03);
   }
   idleSpark_ = near ? -12 : 0;
-  const double idleA = e.diesel ? 1 : clampd(0.0092 + isum_ + std::max(0.0, rpm - 1200) * 1.1e-6, 0.003, 0.06);
-  const double want = e.diesel ? 1 : idleA + (1 - idleA) * (g < 0.999 ? std::pow(g, 1.7) : 1);
+  const double idleA = clampd(0.0092 + isum_ + std::max(0.0, rpm - 1200) * 1.1e-6, 0.003, 0.06);
+  const double want = idleA + (1 - idleA) * (g < 0.999 ? std::pow(g, 1.7) : 1);
   thr_ += (want - thr_) * std::min(1.0, dt * 45);
-  dfuel_ = e.diesel ? clampd((g > 0.02 ? 0.06 + g * 0.94 : 0) + (rpm < e.idle * 1.5 ? 0.14 + isum_ : 0), 0, 1) : 0;
   phi_ = g > 0.8 ? 1.12 : 1;
   pc_ = P0 * ctl_.air * (1 + clampd(ctl_.boost, -0.4, 3));
   temps();
@@ -199,7 +197,6 @@ double PipeEngine::cylinders_() {
   const PipeSpec& e = s_;
   const int cm = e.highCam && ctl_.high ? 1 : 0;
   const float *I = camI_[cm].data(), *E = camE_[cm].data(), *tV = tV_.data(), *tdV = tdV_.data();
-  const bool dl = e.diesel;
   const double dt = dt_, rpm = ctl_.rpm, Ti = ctl_.Ti, hw = std::sqrt(0.3 + rpm / 3000);
   theta_ += ctl_.dth;
   if (theta_ >= 720) theta_ -= 720;
@@ -219,28 +216,23 @@ double PipeEngine::cylinders_() {
     const double p1 = p;
     p *= 1 + g * x * (1 + (g - 1) * 0.5 * x);
     double T = p * V / (m * R);
-    // the spark (or the injection)
+    // the spark
     const double s0 = bS_[c], tt = th > 360 ? th - 720 : th, oo = o > 360 ? o - 720 : o;
     if (tt >= s0 && oo < s0 && tt - oo < 40 && !burning_[c]) {
       const double air = m * (1 - fb);
-      if (dl) mf_[c] = fuel_[c] > 0 ? std::min(fuel_[c] * dfuel_ * Vs_ * 2.25 * 1.16 / 21.5, air / 18.5) : 0;
-      const bool ok = (dl || (ctl_.spark && lit_[c])) && mf_[c] > (dl ? 0 : air * 0.045) && mf_[c] > 1e-9 && (dl ? T > 540 : fb < 0.5 + 0.08 * rnd());
+      const bool ok = lit_[c] && mf_[c] > air * 0.045 && mf_[c] > 1e-9 && fb < 0.5 + 0.08 * rnd();
       if (ok) {
         burning_[c] = 1;
         bX_[c] = 0;
-        const double q = std::min(mf_[c], air / (dl ? 15.5 : 14.7));
-        Q_[c] = q * kLHV * (dl ? 0.95 : e.turbo ? 0.84 : 0.95) * heat_[c] * (1 + (dl ? 0.015 : 0.025) * rnd());
+        const double q = std::min(mf_[c], air / 14.7);
+        Q_[c] = q * kLHV * (e.turbo ? 0.84 : 0.95) * heat_[c] * (1 + 0.025 * rnd());
         bD_[c] *= 1 + (0.05 + fb * 0.35) * rnd();
       }
       mf_[c] = 0;  // (unlit, it is the afterfire's: engine_synth.cpp)
     }
     if (burning_[c]) {
       const double y = (tt - s0) / bD_[c];
-      double xb;
-      if (dl) {
-        const double a = std::min(1.0, y * 6), pm = 0.10 + 0.16 * (1 - dfuel_);
-        xb = pm * a * a * (3 - 2 * a) + (1 - pm) * (1 - std::exp(-4.2 * y * std::sqrt(std::max(0.0, y))));
-      } else xb = 1 - std::exp(-5 * y * y * y);
+      double xb = 1 - std::exp(-5 * y * y * y);
       if (y > 1.25) { burning_[c] = 0; xb = 1; }
       const double d = std::max(0.0, xb - bX_[c]);
       bX_[c] = std::max(xb, bX_[c]);
@@ -288,7 +280,7 @@ double PipeEngine::cylinders_() {
         double br = 0;
         if (back_[c] > 0) { br = std::min(dm, back_[c]); back_[c] -= br; }
         fb = (fb * m + br) / (m + dm);
-        if (!dl) mf_[c] += (dm - br) / 14.7 * phi_ * fuel_[c];
+        mf_[c] += (dm - br) / 14.7 * phi_;
         m += dm;
         p += 1.38 * R * Ti * dm / V;
       } else {
@@ -303,9 +295,9 @@ double PipeEngine::cylinders_() {
     // the next spark
     if (th >= 560 && o < 560) {
       const double d = e.burn * (0.86 + 0.28 * rpm / e.red) * (1 + 1.1 * std::max(0.0, fb - 0.06));
-      bD_[c] = dl ? 62 + 14 * dfuel_ : d;
+      bD_[c] = d;
       const double over = std::max(0.0, m * R * 330 / (Vs_ * P0) - 1.05);
-      bS_[c] = dl ? -7 - rpm / 700 : 9 - 0.55 * d - idleSpark_ + over * 11 + ctl_.retard;
+      bS_[c] = 9 - 0.55 * d - idleSpark_ + over * 11 + ctl_.retard;
     }
     p_[c] = p = std::max(p, 5000.0);
     m_[c] = std::max(m, 1e-7);
@@ -340,7 +332,7 @@ void PipeEngine::exhaust() {
     const double Z1 = 1 / y, a = s * Z1;
     Tube& mid = mid_[0];
     const double b2 = mid.ob, D = 2 * a - 2 * b2;
-    const double A = e.turbo ? e.turbine * (1 + ctl_.gate) * (e.diesel ? clampd(Mex_ / 0.075, 0.3, 1) : 1) : mid.S * 0.8;
+    const double A = e.turbo ? e.turbine * (1 + ctl_.gate) : mid.S * 0.8;
     const double M = Mt = Flow(D, Z1 + mid.Z, std::max(3e4, P0 + a) / (R * exT_), A), pc = 2 * a - Z1 * M;
     for (size_t c = 0; c < sec_.size(); c++) { Tube& t = sec_[c]; t.write(pj[c] - t.ob, pc - t.oa); }
     mid.write(b2 + mid.Z * M, 0);
@@ -407,13 +399,13 @@ void PipeEngine::sample(double& ex, double& in, double& mech) {
   const double dI = (sumIn_ - pI_) / k48_;
   pI_ = sumIn_;
   double inn = inR_[0].run(dI) * 5 + inR_[1].run(dI) * 6 + inR_[2].run(dI) * 4 + dI * 0.25;
-  inn *= (0.12 + 0.88 * std::min(1.0, thr_ * 1.3)) * (e.turbo ? 0.3 : 1) * (e.diesel ? 0.4 : 1) * e.intake;
+  inn *= (0.12 + 0.88 * std::min(1.0, thr_ * 1.3)) * (e.turbo ? 0.3 : 1) * e.intake;
   z1_ += (n1 - z1_) * kZ1_;
   inn += z1_ * std::fabs(Mth_) * 0.012;
   tickDeg_ += ctl_.dth;
   if (tickDeg_ >= 90) { tickDeg_ -= 90; tick_ += 0.25 + ctl_.rpm * 4e-5; }
   tick_ *= kTick_;
-  const double mx = dpB_ * 1e-7 * (e.diesel ? 1.5 : 1) + tick_ * n1 * 0.004;
+  const double mx = dpB_ * 1e-7 + tick_ * n1 * 0.004;
   const double me = body_[0].run(mx) * 7 + body_[1].run(mx) * 8 + body_[2].run(mx) * 7;
   double v[3] = {e0 * 7.2 * (1 - 0.5 * inT), inn * 0.85 * (0.62 + 0.88 * inT), me * 0.055 * (0.5 + 0.25 * inT)}, sum = 0;
   for (int i = 0; i < 3; i++) { hp_[i] += (v[i] - hp_[i]) * kHp_; v[i] -= hp_[i]; sum += v[i]; }

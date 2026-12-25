@@ -1,10 +1,10 @@
-// RenewedEngine: the engines without valves. A rotary's three faces and a two-stroke's cylinder, with the gas laws of
+// The engines without valves. A rotary's three faces and a two-stroke's cylinder, with the gas laws of
 // cylinders.cpp but their own volumes, ports and burns.
 #include <algorithm>
 #include <cmath>
 
 #include "grw/cylinders.h"
-#include "grw/jsmath.h"
+#include "grw/mathx.h"
 
 namespace grw {
 

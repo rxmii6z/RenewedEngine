@@ -1,4 +1,4 @@
-// RenewedEngine: a turbocharger simulated rather than drawn.
+// A turbocharger simulated rather than drawn.
 //
 // The shaft is driven by the exhaust gas (its flow and temperature, minus what the wastegate lets by) and braked by
 // the compressor; its inertia comes from the wheel size. The compressor feeds the charge pipes and intercooler (one

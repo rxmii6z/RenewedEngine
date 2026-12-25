@@ -1,8 +1,7 @@
-// The engine's sound core of the author's own engine bench (a web page, moteur.js), ported to C++: each cylinder is a
-// mass of gas (pressure, temperature, burnt share) between valves that open into real pipes, and all that is heard is
-// the flow that leaves the tail pipe and enters the intake. A compressor at the end, like the ear's, keeps an idle
-// audible next to a full pull. Four-strokes (the mod's diesels stay on the older network). The bench's turbo, pops,
-// gearbox and car stay out: here they are the mod's own.
+// Four-stroke petrol engines: each cylinder is a mass of gas (pressure, temperature, burnt share) between valves that
+// open into real pipes, and all that is heard is the flow that leaves the tail pipe and enters the intake. A compressor
+// at the end, like the ear's, keeps an idle audible next to a full pull. Turbo, pops and gearbox are added by
+// engine_synth.cpp.
 #pragma once
 #include <cstdint>
 #include <vector>
@@ -25,7 +24,7 @@ struct PipeSpec {
   double big = 1.9, damp = 0.42, baffle = 0.12, wall = 0.93;  // the silencer: area ratio, how much of the highs it lets by, its inner wall
   double burn = 46;          // burn duration (degrees)
   double idle = 850, red = 7000;
-  bool diesel = false, turbo = false;
+  bool turbo = false;
   double turbine = 3.5e-4;   // m²: the turbine's throat
   double intake = 1;         // the intake's level
 };
@@ -38,7 +37,7 @@ struct PipeCtl {
   double Ti = 303, air = 1;    // intake air (K), its oxygen against a dry day
   double midK = 700, tailK = 550;  // the gas in the line (K)
   double retard = 0;           // spark, degrees late
-  bool spark = true, high = false;
+  bool high = false;
   double inside = 0;           // 0 heard from outside, 1 in the cabin
 };
 
@@ -47,16 +46,13 @@ class PipeEngine {
   void init(const PipeSpec& s, double sampleRate, uint32_t seed);
   /** the revs jumped (a test, a new car): no transient */
   void setPhase(double degrees);
-  /** cylinder c's next charge: the share of its fuel it gets (0: none), how strong it burns, and whether it lights */
-  void charge(int c, double fuel, double heat, bool lights) { fuel_[size_t(c)] = fuel; heat_[size_t(c)] = heat; lit_[size_t(c)] = lights; }
+  /** cylinder c's next charge: how strong it burns, and whether it lights */
+  void charge(int c, double heat, bool lights) { heat_[size_t(c)] = heat; lit_[size_t(c)] = lights; }
   void control(const PipeCtl& c) { ctl_ = c; }
   /** one sample, with the compressor's gain already on it */
   void sample(double& ex, double& in, double& mech);
-  int cylinders() const { return n_; }
   uint32_t opened = 0;  // this sample: the cylinders whose exhaust valve has just opened
   double work = 0;      // J on the crank, this sample
-  double exhaustK() const { return exT_; }
-  double level() const { return env_; }
 
  private:
   struct Tube {
@@ -86,11 +82,11 @@ class PipeEngine {
   int n_ = 4, nc_ = 1, blk_ = 0;
   double Ap_ = 0, Vs_ = 0, Vd_ = 0, Vc_ = 0, tEO_ = 130, jet_ = 1;
   std::vector<float> tV_, tdV_, camI_[2], camE_[2];
-  std::vector<double> p_, V_, m_, fb_, mf_, th_, back_, bS_, bD_, bX_, Q_, pA_, fuel_, heat_;
+  std::vector<double> p_, V_, m_, fb_, mf_, th_, back_, bS_, bD_, bX_, Q_, pA_, heat_;
   std::vector<char> burning_, lit_;
   std::vector<Tube> pri_, run_, sec_, mid_, cha_, chb_, tail_;
-  double theta_ = 0, pm_ = 1e5, pc_ = 1e5, Vp_ = 2e-3, At_ = 2e-3, thr_ = 0, sumIn_ = 0, dpB_ = 0, exT_ = 700, exT0_ = 0, Mex_ = 0, Mth_ = 0;
-  double isum_ = 0, dfuel_ = 0, phi_ = 1, idleSpark_ = 0, tqAcc_ = 0, tqMean_ = 0, tqLast_ = 0;
+  double theta_ = 0, pm_ = 1e5, pc_ = 1e5, Vp_ = 2e-3, At_ = 2e-3, thr_ = 0, sumIn_ = 0, dpB_ = 0, exT_ = 700, Mex_ = 0, Mth_ = 0;
+  double isum_ = 0, phi_ = 1, idleSpark_ = 0, tqAcc_ = 0, tqMean_ = 0, tqLast_ = 0;
   int tqN_ = 0;
   double rl_[2] = {}, tip_[2] = {}, tm_[2] = {};
   Reson body_[3], inR_[3];

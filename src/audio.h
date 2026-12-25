@@ -2,7 +2,7 @@
 // Several cars sound at once (the player's and the nearest traffic), one voice each, keyed by the vehicle.
 // The game thread pushes one EngineFrame per car and physics step; the audio thread renders the synth in blocks of 2.5 ms,
 // one step behind, interpolating between the last two frames (smooth at any frame rate, 30 Hz logic included), and
-// mixes it like the web demo (render.h).
+// mixes it (render.h).
 #pragma once
 #include <cstddef>
 #include <cstdint>
@@ -27,11 +27,10 @@ struct EngineFrame {
   double rpm = 800, throttle = 0, load = 0, outRev = 0, speed = 0;
   int synthGear = 1;
   bool limiter = false;
-  double turbo = -1;      // turbine speed for the synth, -1 = its own model
   Pose pose;              // the car and the camera (exterior = the spatialized sound, else the in-car mix)
   int shiftCount = 0;
   bool shiftUp = true;
-  int shiftKind = 0;      // 0 converter automatic, 1 sport automatic, 2 manual
+  int shiftKind = 0;      // 0 torque converter, 1 dual clutch, 2 manual
   double flatShift = 0;   // ignition cut with the throttle held (s)
   double shiftTime = 0.3, pedal = 0;
   bool telemetry = false;  // publish this car's simulated state (the telemetry panel)

@@ -1,4 +1,4 @@
-// RenewedEngine: the four-stroke cylinders. Each one is a real volume of gas whose pressure, mass and burnt share are
+// The four-stroke cylinders. Each one is a real volume of gas whose pressure, mass and burnt share are
 // followed at every sample: the piston moves (rod and crank), the charge comes in and leaves through the valves (orifice
 // flow, choked at blowdown, solved together with the wave in the pipe behind), the mixture burns (Wiebe curve; a diesel's
 // premixed knock, then its diffusion burn) and the walls take heat. What the exhaust and the intake play is that flow:

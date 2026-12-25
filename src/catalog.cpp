@@ -114,18 +114,16 @@ void ApplyExhaust(Value& p, const Value& ex) {
     Value& tone = Child(p, "soundTone");
     Child(tone, "gain") = Num(tone["gain"].number(1) * g->number(1));
   }
-  if (const Value* pa = ex.find("popinessAdd"))
-    Child(p, "popiness") = Num(std::clamp(p["popiness"].number(0.6) + pa->number(), 0.0, 1.5));
 }
 
 }  // namespace
 
-Catalog LoadCatalog(const std::string& dir, const std::map<std::string, std::string>& engineOverride,
+Catalog LoadCatalog(const std::filesystem::path& dir, const std::map<std::string, std::string>& engineOverride,
                     const std::map<std::string, std::vector<std::string>>& mountable, CatalogLog log) {
   Catalog cat;
   auto read = [&](const char* file) {
     std::string err;
-    Value v = grw::json::parseFile(dir + "\\" + file, &err);
+    Value v = grw::json::parseFile(dir / file, &err);
     if (!err.empty() || !v.isObject()) log("%s: %s", file, err.empty() ? "not a JSON object" : err.c_str());
     return v;
   };
@@ -213,8 +211,7 @@ Catalog LoadCatalog(const std::string& dir, const std::map<std::string, std::str
     if (engId.empty() || engId == "none" || engId == "off") continue;
     const Value* eng = engines.find(engId);
     if (!eng || !eng->isObject()) {
-      if (engineOverride.count(car)) log("%s: engine '%s' not found in engines.json", car.c_str(), engId.c_str());
-      cat.planned++;
+      log("%s: engine '%s' not found in engines.json", car.c_str(), engId.c_str());
       continue;
     }
     const std::string stockId = veh["exhaust"].string().empty() ? (*eng)["stockExhaust"].string() : veh["exhaust"].string();
@@ -312,11 +309,6 @@ void ApplyTransmission(GearboxSpec& gs, const Transmission& t, const grw::CarSpe
   // the fuel system: a race engine falls freely, an old carburettor's throttle shuts at once, a modern ECU's
   // dashpot (and its idle air) holds the revs up and lets them down slowly
   gs.hang = lt == "race" ? 1.0 : lt == "hard" ? 0.8 : lt == "soft" ? 0.5 : lt == "governor" ? 0.6 : 0.6;
-  {
-    Gearbox g;
-    g.setSpec(gs);
-    gs.revDrop = g.freeFallAt(4000);
-  }
 }
 
 }  // namespace re

@@ -20,11 +20,11 @@ traffic cars (see below). The others stay vanilla.
 
 Most traffic never reaches the gearbox function. A car on its path with nobody touching it is "simple":
 `CAutomobile::ProcessAI` (vtable +0x108) moves it along the path and `ProcessControl` skips the physics, the gearbox
-call included. Only cars with full physics go through it, which is mostly a car that has just been hit. So every frame
-(from the sound volume hook) the plugin walks the vehicle pool (`CPools::ms_pVehiclePool`, 0xB74494) and looks at every
+call included. Only cars with full physics go through it, which is mostly a car that has just been hit. So once per
+game tick (call at 0x53BFC7, inside `CGame::Process`) the plugin walks the vehicle pool (`CPools::ms_pVehiclePool`, 0xB74494) and looks at every
 car with its engine on (`bEngineOn`), somebody at the wheel and not wrecked:
 
-- a car the drive hook saw in the last 3 frames is stepped there, with its driver's real pedal and speed;
+- a car the drive hook saw in the last 3 ticks is stepped there, with its driver's real pedal and speed;
 - any other car gets its speed from how far it moved along its nose, over the game clock (smoothed over 0.2 s), and
   a pedal guessed from how fast that speed changes (at most 0.7: traffic drives gently): a push to speed up, a
   little to hold a cruise, none to coast, the brake to slow down. Measuring over the game clock matters: with
@@ -48,7 +48,7 @@ For a car somebody else drives:
 - when the player takes a traffic car, its voice goes on with the player's gearbox.
 
 The car the player leaves with its engine running keeps its voice. Once it stands still the game puts its physics to
-sleep and stops calling the drive hook, so the same per-frame scan keeps it idling and its game engine sound muted
+sleep and stops calling the drive hook, so the same scan keeps it idling and its game engine sound muted
 (otherwise the two sounds would swap every second). When the player takes another car, the first one goes on as a traffic
 car with nobody at the wheel, with its voice, its gearbox and its tuned line. Its engine stops when the game stops it.
 
@@ -95,8 +95,7 @@ which matches the web version line by line). No samples are used:
   pulses.
   Above 50 m/s its noise levels off, and the eddies' blur has a ceiling: an engine on a small tip stays an engine, not a
   hiss.
-- **The bench's pipes** (`pipes.cpp`, every four-stroke petrol engine; `CylinderModel=2` for the older network
-  below). A port of the sound core of the author's own engine bench, a web page. Each cylinder opens into its own runner; the runners meet in
+- **The bench's pipes** (`pipes.cpp`, every four-stroke petrol engine). A port of the sound core of the author's own engine bench, a web page. Each cylinder opens into its own runner; the runners meet in
   collectors, then come the turbine or the catalytic converter, the line, a silencer of two chambers and the tail pipe.
   What is heard is the change of the flow at the tip, the intake's flow, and the block. A compressor keeps an idle
   audible next to a full pull.
@@ -105,8 +104,7 @@ which matches the web version line by line). No samples are used:
   - The revs, the fuel cuts, the afterfire, the turbo, the gears and the cabin stay the mod's own.
   - The compressor plays every engine as loud, so each car's loudness is put back once, when it is built, up to what the
     output holds. The hiss of the jet is scaled to the engine's size: big engines drowned in it.
-- **Simulated cylinders** (`cylinders.cpp`, now for the diesels, the rotary and the two-strokes; `CylinderModel=0` for the
-  drawn pulses). At every sample each
+- **Simulated cylinders** (`cylinders.cpp`, for the diesels, the rotary and the two-strokes). At every sample each
   cylinder has a volume (rod and crank), a pressure, a mass and a share of burnt gas. It compresses, burns (a Wiebe
   curve; a diesel's premixed knock, then its slower burn), loses heat to its walls, and trades gas through its valves:
   an orifice flow, choked at blowdown, solved together with the wave in the pipe behind. Manifold vacuum, boost, back
@@ -267,7 +265,7 @@ RenewedEngine replaces **only the player's gear choice and thrust factor**:
     game top speed, down to a real car's drag. Its gravity is also twice the real one: the push carries half of a climb.
     An engine too small for its car gets at least 50 W/kg (25 for the heaviest), and below ~30 km/h every car climbs;
   - the game wants a speed step per driven wheel, and a wheel moves the car by less than it asks. That share is measured
-    while driving (no wheelspin, no steering, no shift), per model, and written to the log ("push gain");
+    while driving (no wheelspin, no steering, no shift), per model;
   - off the gas, the engine's friction and pumping act through the gear. Reverse, burnouts and the wheels in the air
     keep the game's push. Offline, 0-100 km/h: Infernus 3.7 s, Sultan 5.3 s, Sabre 6.8 s, Taxi 7.4 s, Primo 16.5 s.
 - **Final drive**: scaled so that top gear reaches the limiter just under the game's top speed.
@@ -331,7 +329,10 @@ the frame rate.
 | `cTransmission::InitGearRatios` (speed bands: up at 66.7 %, down at 42 %) | 0x6D0460 |
 | `CAESound::CalculateVolume`, called by `CAESoundManager::Service` | 0x4EFA10, call at 0x4F041A |
 | `CVehicle::GetReplacementUpgrade(slot)` (exhausts: slot 19) / `CVehicle::GetUpgrade(slot)` | 0x6D3A50 / 0x6D3650 |
-| `CModelInfo::ms_modelInfoPtrs` (the array itself) | 0xA9B0C8 |
+| `CModelInfo::ms_modelInfoPtrs` | 0xA9B0C8, read from the instruction at 0x403DA4: a limit adjuster may move it |
+| `CPools::ms_pVehiclePool` (its size is read each time) | 0xB74494 |
+| Once per game tick, inside `CGame::Process` | call at 0x53BFC7 (to 0x46A000) |
+| `CGame::ShutDownForRestart` (new game, loading a save) | 0x53C550, calls at 0x748E04, 0x748E3E, 0x53C758 |
 | `gVehicleAudioSettings` (0x24 bytes per model from 400; +2 engine bank) | 0x860AF0 |
 | `CVehicle`: audio entity, handling, driver, gas pedal, brake, gear, flags | +0x138, +0x384, +0x460, +0x49C, +0x4A0, +0x4B4, +0x428 (handbrake bit 0x20) |
 | `tHandlingData` → `cTransmission` (gears, count +0x4A, flags +0x4C, top speed +0x58) | +0x2C |

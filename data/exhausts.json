@@ -13,8 +13,7 @@
              {"k": "pipe", "len": 1.1, "d": 76}, {"k": "muffler", "len": 0.38, "d": 170, "type": "straight"}],
     "tips": {"n": 1, "len": 0.26, "d": 120},
     "gainScale": 0.8,
-    "popinessAdd": 0.3,
-    "soundTone": {"roar": 0.52, "rasp": 0.26, "bright": 0.95}
+    "soundTone": {"roar": 0.52, "bright": 0.95}
   },
   "sultan-xflow": {
     "name": "Wheel Arch Angels X-Flow: no cat, no resonator, short sport muffler, twin tips (raspy, high)",
@@ -22,8 +21,7 @@
              {"k": "pipe", "len": 0.9, "d": 65}, {"k": "muffler", "len": 0.28, "d": 140, "type": "straight"}],
     "tips": {"n": 2, "len": 0.1, "d": 70},
     "gainScale": 1.25,
-    "popinessAdd": 0.12,
-    "soundTone": {"rasp": 0.34, "bright": 1.25, "roar": 0.3}
+    "soundTone": {"bright": 1.25, "roar": 0.3}
   },
 
   "v8-classic-single": {
@@ -368,8 +366,7 @@
     "pipeScale": 1.2,
     "mufflerScale": [0.8, 0.85],
     "tips": {"n": 1, "d": 115},
-    "gainScale": 0.95,
-    "popinessAdd": 0.3
+    "gainScale": 0.95
   },
 
   "waa-xflow": {
@@ -380,8 +377,7 @@
     "pipeScale": 1.05,
     "mufflerScale": [0.6, 0.7],
     "tips": {"n": 2, "d": 70},
-    "gainScale": 1.15,
-    "popinessAdd": 0.15
+    "gainScale": 1.15
   },
 
   "bike-i4-can": {
@@ -434,8 +430,7 @@
     "mufflerScale": [0.8, 0.4],
     "tips": {"n": 2},
     "tipScale": 1.1,
-    "gainScale": 1.15,
-    "popinessAdd": 0.2
+    "gainScale": 1.15
   },
   "loco-low-2": {
     "name": "Loco Low part 2: no cat, big chrome single pipe, short straight-through muffler",
@@ -445,8 +440,7 @@
     "pipeScale": 1.12,
     "mufflerScale": [0.6, 0.65],
     "tips": {"n": 1, "len": 0.4},
-    "tipScale": 1.4,
-    "popinessAdd": 0.3
+    "tipScale": 1.4
   },
 
   "tf-small": {
@@ -460,8 +454,7 @@
     "name": "Transfender exh_b_m: no cat, no resonator, medium tip",
     "base": "stock", "mufflerType": "turbo",
     "drop": ["cat", "res", "premuffler"],
-    "tipScale": 1.2,
-    "popinessAdd": 0.08
+    "tipScale": 1.2
   },
   "tf-large": {
     "name": "Transfender exh_b_l: no cat, no resonator, straight-through muffler, large tip",
@@ -470,8 +463,7 @@
     "drop": ["cat", "res", "premuffler"],
     "pipeScale": 1.1,
     "mufflerScale": [0.8, 0.75],
-    "tipScale": 1.35,
-    "popinessAdd": 0.15
+    "tipScale": 1.35
   },
   "tf-twin": {
     "name": "Transfender exh_b_t: no cat, no resonator, sport muffler, twin tips",
@@ -480,8 +472,7 @@
     "drop": ["cat", "res", "premuffler"],
     "mufflerScale": [0.85, 0.85],
     "tips": {"n": 2},
-    "tipScale": 0.9,
-    "popinessAdd": 0.1
+    "tipScale": 0.9
   },
   "tf-upswept": {
     "name": "Transfender exh_b_ts: no cat, no resonator, short straight-through muffler, twin upswept tips",
@@ -491,8 +482,7 @@
     "pipeScale": 1.1,
     "mufflerScale": [0.7, 0.7],
     "tips": {"n": 2, "len": 0.3},
-    "tipScale": 0.95,
-    "popinessAdd": 0.2
+    "tipScale": 0.95
   },
 
   "monster-zoomies": {

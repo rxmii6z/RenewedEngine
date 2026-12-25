@@ -1,4 +1,4 @@
-// RenewedEngine: the telemetry panel. What the engine simulates (revs, pressures, temperatures, turbo, afterfire) and
+// the telemetry panel. What the engine simulates (revs, pressures, temperatures, turbo, afterfire) and
 // what the gearbox does, drawn with the game's own font over the HUD while the player drives a synthesized car.
 #pragma once
 #include <string>

@@ -90,7 +90,7 @@ through the fields in this order.
 | `engineInertia` | kg·m²: 0.01-0.06 bikes, 0.1-0.15 small and sports engines, 0.15-0.3 most cars and V8s, 0.4-1.5 diesel trucks |
 | `gears` | `[reverse, 0, 1st, 2nd, ...]`; the reverse is negative and the second entry is always `0`. A 70s automatic has 3 forward gears, a 90s car 4-5, a truck 5-10 |
 | `finalDrive` | 2.9-3.7 big engines, 3.9-4.6 small or sporty ones, more for utility vehicles and small bikes. In game it is fitted to the car's top speed, so only the ratio between the gears really matters |
-| `shiftTime`, `launchRpm`, `wheelRadius`, `drive` | copy them from the engine you started from; `drive` is `fwd`, `rwd` or `awd`, matching the handling |
+| `launchRpm`, `wheelRadius` | copy them from the engine you started from |
 | `transmission` | the usual gearbox for these cars: `{"type": "converter"|"driver"|"dual", "style": "calm"|"normal"|"sporty"|"truck"}` (see DATA_FORMAT) |
 
 ### Geometry (`acoustics`), the part that shapes the sound most
@@ -114,7 +114,7 @@ the engine you copied does.
 ### Turbo (only if the engine has one)
 
 `turbo: true`, `turboSpool [start rpm, range rpm]` (boost builds from `start` and is full at `start + range`),
-`turboBoost` (bar: 0.9-1.1 for the petrol turbos of the game, 0.7-0.9 diesel cars and vans, 1.2-1.6 diesel trucks), `turboLag` (s), `turboParallel` (twin turbo), and
+`turboBoost` (bar: 0.9-1.1 for the petrol turbos of the game, 0.7-0.9 diesel cars and vans, 1.2-1.6 diesel trucks), `turboParallel` (twin turbo), and
 `turboSpec`:
 
 | Key | How to choose it |
@@ -131,11 +131,10 @@ the engine you copied does.
 |---|---|
 | `afterfire.fuel` | `carb`, `spi` (single-point), `mpi` (multi-point), `di` (direct), `race`. Diesels have no `afterfire` |
 | `afterfire.limiter`, `shiftCut` | `fuel` or `ignition` (an ignition cut sends raw fuel into the exhaust: bangs) |
-| `popiness` | 0.15-0.3 everyday car, 0.35-0.6 sporty, 0.7-0.8 race or blown (the maximum is 1.5) |
 
 ### Mix
 
-`soundTone` balances the synth: `bright`, `rasp`, `roar`, `pulse`, `noise`, `gain`, `intake`, `lope`, `knock`
+`soundTone` balances the synth: `bright`, `roar`, `pulse`, `noise`, `gain`, `intake`, `lope`, `knock`
 (diesel), `turbo`. Copy the values of the engine you started from, then change one at a time by small steps (±20 %).
 `stockExhaust` names the exhaust line of the engine's cars.
 
@@ -203,7 +202,7 @@ engine shows steady firing harmonics that follow the revs.
 
 Say which cars to try, and what to listen for: the idle, a full-throttle pull, a lift, the limiter, and the cockpit
 view. Copy the asi and `data/*.json` to the game's `scripts` folder (the json files go in `scripts/RenewedEngine/`).
-`RenewedEngine.log` lists the profiles it built and names any id it could not find.
+`RenewedEngine.log` says which profile a car gets and names any id it could not find.
 
 ## Common mistakes
 

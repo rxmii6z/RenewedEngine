@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.1
+
+A clean-up. The engines sound the same as in 0.4.0.
+
+- **Any ASI loader.** The mod now also starts with loaders that only load the file.
+- **Any folder.** The settings, the log and the engines are found next to the asi, in `scripts` or next to
+  `gta_sa.exe`.
+- **A clear message** when the game is not version 1.0 US. The game then starts without the mod.
+- **New game and loading a save**: the cars of the game before are forgotten.
+- **Big mod packs**: all the vehicles are followed when a limit adjuster makes room for more.
+- **Telemetry**: the "Knock" line of the diesels always showed 0.
+- **Removed**: `CylinderModel` and the old sounds it brought back.
+- A shorter log, a new README, and a lot of unused code gone.
+
 ## 0.4.0
 
 A new sound for the petrol engines, the original driving left untouched, and traffic you hear coming from afar.
