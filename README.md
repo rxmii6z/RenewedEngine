@@ -13,6 +13,9 @@ In San Andreas, dozens of cars share the same few engine loops.
 RenewedEngine plays no recording at all. It simulates the engine while you drive: the cylinders fire, the pressure runs
 through the exhaust, and you hear what comes out of the tailpipe. The rest of the game stays the same.
 
+<p align="center"><a href="https://youtu.be/ayt5U5SXtfc"><img src="docs/video.jpg" width="640" alt="Watch the video: every car, new sound"></a><br>
+<a href="https://youtu.be/ayt5U5SXtfc">Watch the video</a> (2 minutes, sound on)</p>
+
 ![A tuned Elegy on its rev limiter in Las Venturas, with the telemetry panel](docs/limiter.jpg)
 
 *A tuned Elegy on its rev limiter. The panel shows what the mod simulates.*
@@ -76,7 +79,17 @@ Tried together in the game: **Renewed120**, **SilentPatch**, **Widescreen Fix**,
 - **Handling mods**: the gears are fitted to the handling the mod finds.
 - **Car replacement mods**: a car that replaces the Sultan gets the Sultan's engine. Choose another in `[Vehicles]`.
 
-The sound is made on its own thread: 4 to 8 % of one CPU core for your car, about 5 % for each car near you.
+## Performance
+
+A live simulation costs more than playing a loop. Measured on a Ryzen 7 5800X:
+
+- your car: 4 to 8 % of one CPU core;
+- each traffic car near you: about 5 %, a car further away: about half of that;
+- the worst case, 13 cars at once: about 50 % of one core.
+
+It runs on its own thread, so it should barely touch the frame rate if your processor has a free core. When it gets too heavy,
+the mod plays fewer traffic cars by itself. On an old or dual-core processor, set `Cars=2` under `[Traffic]`, or
+`Enabled=0` to keep only your own car.
 
 ## How it works
 
@@ -111,5 +124,6 @@ put the mod.
 
 ## License
 
-GPL-3.0: you can reuse and modify this code, but derived work must stay open source under the same license. See
-[LICENSE](LICENSE). No code from other GTA mods is used, and no game files are included.
+Copyright (C) 2026 rxmii6z. [AGPL-3.0](LICENSE): you can use, share and modify this mod, but what you publish from it must
+stay under the same license, with its full source code given to its users. That also covers a website or an online service
+that uses a modified version. No code from other GTA mods is used, and no game files are included.

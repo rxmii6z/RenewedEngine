@@ -12,6 +12,7 @@ A clean-up. The engines sound the same as in 0.4.0.
 - **Big mod packs**: all the vehicles are followed when a limit adjuster makes room for more.
 - **Telemetry**: the "Knock" line of the diesels always showed 0.
 - **Removed**: `CylinderModel` and the old sounds it brought back.
+- **License**: AGPL-3.0 since 25 December 2026 (GPL-3.0 before). The files of the mod are the same.
 - A shorter log, a new README, and a lot of unused code gone.
 
 ## 0.4.0
