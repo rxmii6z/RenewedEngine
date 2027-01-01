@@ -100,6 +100,8 @@ constexpr int V_Model = 0x22, V_Matrix = 0x14, V_Audio = 0x138, V_Handling = 0x3
               V_Brake = 0x4A0, V_Gear = 0x4B4, V_AirResistance = 0x98, V_Steer = 0x494, V_WheelState = 0x858;
 // CAEVehicleAudioEntity: 12 engine sounds {int index; CAESound* sound} from +0xE4
 constexpr int AE_EngineSounds = 0xE4;
+// (layout as reversed by gta-reversed) state: 3 = accelerating, 5 = cruising; the audio gear counts from 0
+constexpr int AE_State = 0xA9, AE_AudioGear = 0xAA, AE_SoundAccel = 4, S_PlayTime = 0x5C, S_Length = 0x70;
 // CAESound
 constexpr int S_Entity = 0x4, S_Slot = 0x0, S_Sfx = 0x2, S_FinalVolume = 0x60;
 
@@ -185,6 +187,7 @@ bool g_vanillaDrive = true;  // [Gearbox] VanillaDriving: the game's push left w
 bool g_tunnelOn = true;     // [RenewedEngine] TunnelEcho: the echo of a tunnel around the camera
 bool g_occludeGame = true;  // [Traffic] OccludeGameSounds: the game's sounds of a hidden car are made quieter too
 bool g_muteVanilla = true;
+bool g_syncShifts = true;  // [Gearbox] SyncShifts: shift when the game does
 re::Catalog g_cat;
 std::vector<grw::CarSpec>& g_profiles = g_cat.profiles;
 std::map<int, const re::CatalogVehicle*> g_modelCar;  // model id -> its catalog entry
@@ -752,6 +755,21 @@ re::GearboxIn GearIn(uint8_t* veh, double dt, float gas, uint8_t vanillaGear, fl
   return in;
 }
 
+// The game times its gear-change jolt by its own engine sample (muted by us, still running): read where it is
+void FollowGameAudio(uint8_t* veh, re::GearboxIn& in) {
+  uint8_t* ae = veh + V_Audio;
+  const uint8_t state = At<uint8_t>(ae, AE_State), gear = At<uint8_t>(ae, AE_AudioGear);
+  if (state > 8 || gear > 8) return;  // not what we expect: leave the mod's own shifting
+  in.follow = true;
+  if (state != 3 && state != 5) return;
+  in.audioGear = gear + 1;
+  if (state != 3) return;
+  const uint8_t* snd = At<uint8_t*>(ae, AE_EngineSounds + 8 * AE_SoundAccel + 4);
+  if (!snd) return;
+  const int16_t t = *reinterpret_cast<const int16_t*>(snd + S_PlayTime), len = *reinterpret_cast<const int16_t*>(snd + S_Length);
+  if (len > 200 && t >= 0) in.audioProg = double(t) / double(len - 120);  // the game shifts 120 ms before the end
+}
+
 // ---- traffic: the nearest cars somebody else drives get the synth too. Their gearbox only listens: the gear and the
 // revs come from their speed and pedal, and their push stays the game's (AI driving is never changed).
 struct TrafficCar {
@@ -1162,7 +1180,8 @@ double OnDrive(uint8_t* veh, double thrust, float gas, uint8_t vanillaGear, floa
     return thrust;
   }
 
-  const re::GearboxIn in = GearIn(veh, dt, playerDrives ? gas : 0, vanillaGear, vel, wheelsOnGround, cheat);
+  re::GearboxIn in = GearIn(veh, dt, playerDrives ? gas : 0, vanillaGear, vel, wheelsOnGround, cheat);
+  if (g_syncShifts && g_vanillaDrive && playerDrives) FollowGameAudio(veh, in);
   const re::GearboxOut& o = g_box.step(in);
   if (playerDrives && g_realDrive) thrust = RealThrust(veh, float(thrust), in, o, wheelsOnGround);
   else if (playerDrives && !g_vanillaDrive) thrust *= o.thrustMul;
@@ -1331,6 +1350,7 @@ void ReadSettings() {
   const wchar_t *main = L"RenewedEngine", *real = L"RealisticGearbox", *box = L"Gearbox", *traffic = L"Traffic";
   g_volume = IniNum(main, L"Volume", 0.6, 0.0, 4.0);
   g_muteVanilla = IniBool(main, L"MuteVanillaEngine", true);
+  g_syncShifts = IniBool(L"Gearbox", L"SyncShifts", true);
   g_tunnelOn = IniBool(main, L"TunnelEcho", true);
   g_flamesOn = IniBool(main, L"ExhaustFlames", true);
   g_telOn = IniBool(main, L"Telemetry", false);
@@ -1359,6 +1379,7 @@ void Init() {
   g_log = IniBool(L"RenewedEngine", L"Log", true);
   if (g_log) { FILE* f = nullptr; if (_wfopen_s(&f, (g_base + L".log").c_str(), L"w") == 0 && f) fclose(f); }
   Log("RenewedEngine %s", RE_VERSION);
+  Log("sync shifts with the game: %d", int(g_syncShifts));
   if (const uint32_t sig = ExeSignature(); sig != 0x94BF) {
     Log("this gta_sa.exe is not version 1.0 US (0x82457C = %08X): RenewedEngine does nothing", unsigned(sig));
     // before the game opens its window, so it cannot end up behind a fullscreen picture

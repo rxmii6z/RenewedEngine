@@ -1,0 +1,14 @@
+name: build
+on: [push, workflow_dispatch]
+jobs:
+  asi:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S . -B build -A Win32
+      - run: cmake --build build --config Release --target RenewedEngine
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RenewedEngine-sync
+          path: build/**/RenewedEngine.asi
+          if-no-files-found: error

@@ -76,6 +76,10 @@ struct GearboxIn {
   int vanillaGear = 1;    // the game's own gear (0 = reverse)
   int cheat = 0;          // the game's thrust cheat argument (1: x1.2, 2: fixed factor)
   bool handbrake = false;
+  // SyncShifts: the player's car shifts when the game's (muted) engine audio does, which is also when the game jolts
+  bool follow = false;    // on for this step
+  int audioGear = 0;      // 1.. while the game plays an acceleration or cruise sample, 0 otherwise
+  double audioProg = -1;  // how far through the acceleration sample, 0..1 (< 0: cruising or unknown)
   double slope = 0;       // m/s2 that gravity takes from the car (uphill > 0), real mode
 };
 
@@ -148,6 +152,7 @@ class Gearbox {
   double turb_ = 0, boost_ = 0;
   bool limCut_ = false;
   int shiftKind_ = 0;
+  int lastAudioGear_ = 0;
   double freeHold_ = 0;
 };
 

@@ -141,6 +141,7 @@ void Gearbox::reset() {
   limCut_ = false;
   lock_ = 0;
   freeHold_ = 0;
+  lastAudioGear_ = 0;
   o_ = GearboxOut{};
   o_.rpm = s_.idle;
 }
@@ -309,7 +310,24 @@ const GearboxOut& Gearbox::step(const GearboxIn& in) {
     shifting_ = false;
   }
   if (gear_ > n) gear_ = n;
-  if (!shifting_ && gear_ >= 1) chooseGear(in, gasF);
+  const bool follow = in.follow && gamePush_ && n >= 2 && gear_ >= 1;
+  if (follow) {
+    const double quick = std::min(s_.upTime, 0.22);
+    if (in.audioGear > 0) {
+      const int want = std::min(in.audioGear, n);
+      // a step up of the game's sample is a shift even when our box has no higher gear: the car jolts there
+      const bool stepped = lastAudioGear_ > 0 && in.audioGear > lastAudioGear_;
+      if (want != gear_ || stepped) startShift(want, quick);
+      lastAudioGear_ = in.audioGear;
+    } else {
+      lastAudioGear_ = 0;
+      const int low = std::clamp(in.vanillaGear, 1, n);  // off the gas: only ever down, with the game
+      if (!shifting_ && low < gear_ && sinceShift_ > 0.4) startShift(low, quick);
+    }
+  } else {
+    lastAudioGear_ = 0;
+    if (!shifting_ && gear_ >= 1) chooseGear(in, gasF);
+  }
   if (shifting_) {
     shiftT_ += dt;
     if (shiftT_ >= shiftDur_) shifting_ = false;
@@ -383,6 +401,14 @@ const GearboxOut& Gearbox::step(const GearboxIn& in) {
       thr = std::max(gasAbs * (a > 0.6 ? 1.0 : 0.0), 0.75 * std::sin(kPi * a));
       push = 0.6;
     }
+  }
+  // following the game: the revs climb with its acceleration sample, so they peak where it shifts
+  if (follow && in.audioGear > 0 && !free) {
+    const double hi = 0.93 * s_.redline;
+    const double lo = gear_ == 1 ? std::max(s_.idle + 600, 0.32 * s_.redline) : 0.66 * s_.redline;
+    tgt = in.audioProg >= 0 ? lo + (hi - lo) * clampd(in.audioProg, 0, 1) : 0.86 * s_.redline;
+    upRate = 9000;
+    downRate = 9000;
   }
   // the game pushes the car as fast as it likes (downhill, nitro): the revs level off below the limiter
   if (gamePush_ && !free) {
